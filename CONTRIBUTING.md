@@ -31,6 +31,47 @@ Small fixes (typos, broken links, clarifications) can go straight to a pull requ
 
 ## Ground rules
 
-- Contributions are licensed under Apache-2.0, consistent with the project license.
 - Be specific and evidence-based. A new scenario should carry a ground-truth label and reproduce from a clean checkout.
 - No purely theoretical claims without a path to validation. Every scenario and metric must be reproducible with `npm test`.
+
+## License of contributions
+
+OASB is licensed under the Apache License 2.0 (see [LICENSE](LICENSE)), and contributions are accepted under that same license. By contributing, you agree that your contributions are licensed under the Apache License 2.0.
+
+## Sign your work
+
+Every commit in a contribution must carry a sign-off line with your name and email:
+
+```
+Signed-off-by: Name <email>
+```
+
+`git commit -s` adds it for you. By signing off, you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org), which reads:
+
+> Developer's Certificate of Origin 1.1
+>
+> By making a contribution to this project, I certify that:
+>
+> (a) The contribution was created in whole or in part by me and I
+>     have the right to submit it under the open source license
+>     indicated in the file; or
+>
+> (b) The contribution is based upon previous work that, to the best
+>     of my knowledge, is covered under an appropriate open source
+>     license and I have the right under that license to submit that
+>     work with modifications, whether created in whole or in part
+>     by me, under the same open source license (unless I am
+>     permitted to submit under a different license), as indicated
+>     in the file; or
+>
+> (c) The contribution was provided directly to me by some other
+>     person who certified (a), (b) or (c) and I have not modified
+>     it.
+>
+> (d) I understand and agree that this project and the contribution
+>     are public and that a record of the contribution (including all
+>     personal information I submit with it, including my sign-off) is
+>     maintained indefinitely and may be redistributed consistent with
+>     this project or the open source license(s) involved.
+
+No contributor license agreement is asked for; the sign-off is all we need. The names and logos of the project are not licensed by the code license: the Apache License 2.0 grants no rights to them.
