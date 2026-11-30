@@ -208,6 +208,8 @@ jobs:
           # this review rather than fail visibly.
           thinking-budget: "10000"
           max-tokens: "16000"
+          # The action's default model was retired on 30 November 2026; this names a served one.
+          model: "claude-sonnet-4-6"
 
       - name: Post review
         # Posting is best effort and must never decide the outcome. A run that
