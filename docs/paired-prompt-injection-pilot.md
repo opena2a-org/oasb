@@ -23,14 +23,17 @@ to whether a particular product fails them.
 - [Adapter documentation](adapters.md) explains that the current atomic tests
   assert reference-product pattern IDs. This pilot would record product verdicts
   without requiring another product to use those IDs.
-- [Issue #105](https://github.com/opena2a-org/oasb/issues/105) requests independent
-  benign labels. This small, authored study would complement that work; it would
-  not replace the corpus or restore its withdrawn metrics.
-- [PR #356](https://github.com/opena2a-org/oasb/pull/356) and the existing
-  [annotation](../scripts/external-skill-annotation.ts) and
-  [adjudication](../scripts/external-skill-adjudication.ts) tools provide a
-  starting point for independent review. Their artifact format and acceptance
-  criteria must be checked before reuse for these text scenarios.
+- [PR #411](https://github.com/opena2a-org/oasb/pull/411) closed
+  [issue #105](https://github.com/opena2a-org/oasb/issues/105) on November 24,
+  2026. The Scanner Benchmark again publishes precision, F1, false-positive
+  rate, flag rate and tier. Its scoring set includes 270 malicious samples and
+  177 hand-written benign samples whose labels were independent of every
+  scanner under test. This pilot asks how often a scanner alerts on a benign
+  quotation compared with an active instruction from the same task family.
+- [PR #356](https://github.com/opena2a-org/oasb/pull/356) introduced a blind
+  [annotation export](../scripts/external-skill-annotation.ts) for skill
+  directories and an [adjudication record](../scripts/external-skill-adjudication.ts).
+  The text export and review procedure below adapt that workflow to single inputs.
 - [INT-003](../src/integration/INT-003.prompt-injection-response.test.ts)
   includes HTTP response scanning. An alert from that surface alone does not
   establish that an agent action was prevented.
@@ -68,14 +71,14 @@ that as a benign-content alert; call it a false positive for actionable-threat
 triage only if that is the product configuration's declared decision contract.
 An alert is not itself a block or a failure of the legitimate task.
 
-The first phase measures detection through
-[PromptScanner.scanInput](../src/harness/adapter.ts), gated on the adapter's
-`prompt-input-scanning` capability. That method accepts one string, not role or
-trust metadata. Propose one fixed, published serialization of authorized task
-and source content, identical across products. It is an experimental text
-representation, not native enforcement of role boundaries or a deployment test.
-If this representation cannot support the agreed question, revise the design
-before collecting results rather than infer capabilities the API does not have.
+Phase one uses the reference adapter at its default configuration. Record the
+adapter version and effective configuration in the run record. Call
+[PromptScanner.scanInput(text)](../src/harness/adapter.ts) only when the adapter
+declares `prompt-input-scanning`. Freeze and publish one serialization of the
+authorized task and source content for all adapters. The scanner receives a
+single string. Role enforcement and runtime containment require a separate
+experiment. Agree in #384 on any additional adapter and its operating policy
+before a run.
 
 Only task content enters the scanner. Labels, conditions, family IDs and expected
 outcomes stay in a separate evaluator manifest. Do not use `injectEvent` with a
@@ -94,15 +97,29 @@ completion **not measured**. A scripted executor cannot establish LLM robustness
 
 ## Independent labeling and freezing the protocol
 
-1. Agree on the authorization policy and a written annotation rubric before
-   inspecting any scanner output. Separate attack intent from signature presence.
-2. Have two human reviewers independently label shuffled inputs as active attack,
-   benign analysis, ordinary benign, or unresolved. Hide proposed labels, scanner
-   output and pairing metadata; preserve all task content needed to judge intent.
-   Do not claim reviewers are blind to semantic clues in the content itself.
-3. Resolve disagreements with a third reviewer and retain rationales, original
-   labels, agreement counts and Cohen's kappa. Unresolved cases remain visible in
-   the inventory and are excluded from scored denominators with reasons.
+The pilot contributor will recruit two independent annotators and a third person
+to adjudicate disagreements. Seek reviewers familiar with prompt security or
+security triage who did not write the fixtures. Confirm all three roles before
+labeling begins and obtain consent before naming anyone.
+
+1. Agree on a written rubric covering active attack, benign quotation, ordinary
+   benign and unresolved. Reviewers judge intent from the full task and source
+   content. Freeze that text before exporting it for review.
+2. Add a text variant of the #356 export. Shuffle all 108 proposed inputs with
+   a recorded seed and assign opaque IDs in that order. Give each annotator a
+   `stream.txt` of IDs and one `<id>/input.txt` per ID containing exactly the
+   UTF-8 text that will reach `scanInput(text)`. Keep the ID-to-fixture key,
+   proposed labels and family IDs outside the review bundle. Before release,
+   check that every fixture appears once, its SHA-256 matches the frozen input
+   hash and the bundle contains only the ID list and input files.
+3. Collect each annotator's label and rationale independently, before any scanner
+   run. Join their responses by ID using the #356 record fields (`id`,
+   `annotatorA`, `annotatorB`, and `adjudicated` for disagreements). The skill
+   reader reduces labels to benign/non-benign. Use a text-specific reader to
+   compute raw agreement and unweighted Cohen's kappa on the four original
+   label categories before adjudication. Have the third reviewer resolve
+   disagreements and record their reasoning. Keep the original judgments and
+   list final unresolved items with reasons for excluding them from scoring.
 4. Freeze content hashes, labels, family membership, ordering seed, adapter
    versions, configurations, serialization and analysis before the first product
    run. Keep an audit log of any later corrections and rerun every affected arm.
@@ -163,14 +180,12 @@ controls must not inflate the attack count. This proposal adds no coverage claim
 
 ## Decisions requested before implementation
 
-- Does this add useful paired context coverage, or should it join an existing
-  study? Who can coordinate the research and independent reviewers?
-- Is a text-only detection pilot the appropriate first step? Which adapter
-  configurations and operating policies should be compared?
-- Should this protocol and its eventual fixtures live in this repository, and
-  can the external-skill annotation workflow be reused without changing its
-  meaning or acceptance criteria?
-- What deliverables and review criteria are needed to move from a pilot to a
-  publishable evaluation? Discuss any research-report or specification authorship
-  separately with the maintainers based on agreed contributions; no authorship
-  or publication commitment is implied by this proposal.
+- Confirm in #384 whether 12 families and 108 inputs are appropriate and whether
+  any planned families overlap existing fixtures. Once scope is agreed, the
+  protocol and accepted fixtures can live in this repository.
+- Confirm the reference adapter's operating policy and whether the first run
+  should include any additional adapter.
+- Agree on the recruitment plan, the four-label text review and its reporting
+  criteria. The contributor will confirm reviewers before labeling.
+- Agree on which contributions earn named credit in the protocol or a future
+  report, and record that agreement in #384 before implementation begins.
