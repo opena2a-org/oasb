@@ -4544,7 +4544,10 @@ for (const { n, line, prefix } of documents.flatMap((d) => d.lines.map((l) => ({
 // paragraph, heading or cell, but a comment, <script>, <style> or <title>
 // hides the text after it up to its end inside later raw HTML, on its
 // line, on a line below or in a later block, as a browser keeps it open
-// past the end of the paragraph, so x </script> As of 2026-06-03. on the
+// past the end of the paragraph, also where the raw HTML that holds that
+// end tag runs on to a later line, so As of 2026-06-03. on the line below
+// x <textarea><?y </textarea><!-- holds no note, while
+// x </script> As of 2026-06-03. on the
 // line below x <textarea><!-- </textarea><script> --> holds the note, and
 // the paragraph As of 2026-06-03. after the blank line below that line
 // holds none. A <script>, <style> or <title> start tag in a paragraph, a
@@ -5508,11 +5511,17 @@ function shownInline(line, elements, open = null, start = 0, below = NO_ENDS, pa
           raw = left;
           escape = state;
           from = end;
-        } else if (hidden() && end === i + 1 && paragraph) {
+        } else if (end === i + 1 && paragraph) {
+          // Raw HTML that runs on to a later line is read on with
+          // shownHtml() from what is open, also the text of a <textarea>
+          // that it shows, so that what the raw HTML after its end tag
+          // leaves open at the end of the line, such as a comment or the
+          // quoted value of an attribute, stays open on the line below.
           const through = runsOnThrough(i, unshown);
           if (through !== -1) {
             const state = escape;
             if (raw === SCRIPT_END && !endsScript(i, line.length)) return { text, open: restLeftOut({ hides: raw, escape }) };
+            if (!hidden()) show(line.slice(from, i));
             const { shown, open: left, escape: last } = shownHtml(line.slice(i), raw, elements, state);
             return { text: text + shown, open: { through, html: left, escape: last } };
           }

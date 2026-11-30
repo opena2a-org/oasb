@@ -5633,6 +5633,9 @@ test('a comment, <script> or <style> that a </textarea> end tag inside a comment
     `Hello <textarea><!-- </textarea><script> -->\nx <b title="</script><!--\n"> As of 2026-06-03. world.\n\n${see}`,
     `Hello <textarea><!-- </textarea><script> -->\nx </script> <!-- As of 2026-06-03. --> world.\n\n${see}`,
     `Hello <textarea><!-- </textarea><script> -->\nx </script><details>\n\nAs of 2026-06-03.\n\n${see}`,
+    `Hello <textarea><?x </textarea><!--\nAs of 2026-06-03.\n?>\n\n${see}`,
+    `Hello <textarea><![CDATA[ </textarea><!--\nAs of 2026-06-03.\n]]>\n\n${see}`,
+    `Hello <textarea><!-- </textarea><b title="x\nAs of 2026-06-03. -->\n\n${see}`,
   ]) {
     const r = check(DATED_LINK, datedPage(intro));
     assert.equal(r.status, 1, intro);
@@ -5662,6 +5665,10 @@ test('a comment, <script> or <style> that a </textarea> end tag inside a comment
     `### Hello <textarea><!-- </textarea><script> --> x </script> As of 2026-06-03. world\n\n${see}`,
     `| a | b |\n| - | - |\n| <textarea><!-- </textarea><script> --> x </script> As of 2026-06-03. | y |\n\n${see}`,
     `> Hello <textarea><!-- </textarea><script> -->\n> x </script> As of 2026-06-03. world.\n\n${see}`,
+    `Hello <textarea><!-- </textarea><!-- x\ny -->\nAs of 2026-06-03. world.\n\n${see}`,
+    `Hello <textarea><!-- </textarea><b title="x\n">\nAs of 2026-06-03.\n-->\n\n${see}`,
+    `Hello <textarea><!-- </textarea> As of\n2026-06-03. -->\n\n${see}`,
+    `Hello <textarea><!-- x\ny --> As of 2026-06-03.\n\n${see}`,
   ]) {
     const r = check(DATED_LINK, datedPage(intro));
     assert.equal(r.status, 0, `${intro}\n${r.stderr}`);
