@@ -506,9 +506,12 @@ table row or a scenario file's header; or other, which says what it changes.
   model directory, or by the directory's manifest sha256 when it has no
   version. It read the version from `~/.nanomind/models` whichever directory
   was verified, and wrote `vunknown` and `"version": "unknown"` when there was
-  no version file; `results/2026-10-10-d8306ef8/` and
-  `results/2026-10-10-2a89ce5d/`, both written before this change, keep the
-  labels they were written with. The same change renames the two adapters in
+  no version file. Both runs of record were written before this change and
+  keep the old labels they were written with, `vunknown` and
+  `"version": "unknown"`: the v1 run `results/2026-10-10-d8306ef8/` and the
+  v2 run `results/2026-10-10-2a89ce5d/`, whose `summary.json` keeps
+  `vunknown` in its adapter names and is not re-run from current main.
+  The same change renames the two adapters in
   `scripts/run-benchmark-v2.ts`, which verifies no model directory and still
   reads `~/.nanomind/models`: without a version file there they are now
   `NanoMind TME (model only)` and `HMA Full Pipeline (AST + NanoMind)`, where

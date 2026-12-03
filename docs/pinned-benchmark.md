@@ -246,12 +246,16 @@ the word list scored the benign sample `REG-0023E588`. The model scored the
 none, so nothing was compiled for them. The scanner sent 56 requests to the
 daemon address and every one was refused.
 
-Both runs were written before the harness named the NanoMind model by the
-verified directory's version or manifest sha256, and they keep the labels
-they were written with: their `summary.json` names the two adapters that use
-NanoMind `NanoMind TME vunknown (model only)`, with `"version": "unknown"`,
-and `HMA Full Pipeline (AST + NanoMind vunknown)`. The model those runs used
-is the one whose manifest sha256 the record holds.
+Both runs, the v1 run `results/2026-10-10-d8306ef8/` and the v2 run
+`results/2026-10-10-2a89ce5d/`, were written before the harness named the
+NanoMind model by the verified directory's version or manifest sha256, and
+they keep the old labels they were written with. Each one's `summary.json`
+names the two adapters that use NanoMind
+`NanoMind TME vunknown (model only)`, with `"version": "unknown"`, and
+`HMA Full Pipeline (AST + NanoMind vunknown)`. The v2 run
+`results/2026-10-10-2a89ce5d/` keeps these `vunknown` labels; it is not
+re-run from current main. The model those runs used is the one whose
+manifest sha256 the record holds.
 
 To repeat a run, check out OASB at the record's `oasb.commit`, write a pin
 file from its `hackmyagent.version`, `hackmyagent.integrity`, `dvaa.commit`
