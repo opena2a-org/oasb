@@ -272,9 +272,9 @@ README's test counts do not include them.
   `pull_request` to `main`, `push` to `main` and `schedule` `0 6 * * 1`
   (Mondays at 06:00 UTC); that the job has no job-level `if:`, so it runs on
   each of them, and fails when gitleaks reports a leak; that its token can
-  only read the repository, from the job-level `permissions: contents: read`
-  and not the workflow-level `permissions: contents: read, security-events:
-  write`; that gitleaks 8.30.1 is downloaded from its GitHub release and
+  only read the repository, from the job-level `permissions: contents: read`,
+  which the workflow-level `permissions: contents: read` also gives; that
+  gitleaks 8.30.1 is downloaded from its GitHub release and
   unpacked only when its archive matches the pinned sha256
   `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb`; that a
   pull request is read from its base to its head and a push from its

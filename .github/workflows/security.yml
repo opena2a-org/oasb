@@ -16,9 +16,10 @@ concurrency:
   group: security-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# No job uploads results to code scanning, so no job needs security-events:
+# write. A job that comes to upload them grants it in its own permissions.
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   secret-scan:
