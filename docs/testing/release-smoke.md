@@ -217,6 +217,13 @@ README's test counts do not include them.
   the mark fails the check: write the matcher call on the line of its
   `expect`. After `expect` on a line the check takes every `.toXxx(` call
   as a matcher call, chained to that `expect` or not.
+  Two more tests hold the guard's step of the CI job, described under "The
+  README checks on every pull request" below: one merges the blob reports of
+  two vitest runs and reads the counts and marks of one run from the
+  result, the other fails when a step of
+  `.github/workflows/ci.yml` that runs tests writes no blob report, when the
+  steps leave out a test file, or when no step merges the reports and runs
+  the guard on the result.
 - `scripts/check-owasp-mapping.test.mjs`: the OWASP mapping check
   (`scripts/check-owasp-mapping.mjs`), which holds every scenario file's
   `// OWASP Agentic:` header and `docs/owasp-agentic-mapping.md` to each
@@ -566,6 +573,19 @@ ATLAS technique ID on `docs/shield-maturity-extension.md` that
 fails CI as well. To run the suite
 without them, use `npx vitest run` or one of
 the `npm run test:*` groups.
+
+The CI job also runs the drift guard of step 3 itself, in its last step,
+"README test totals (drift guard)". The job runs the suite in three steps, so
+no step has the report of a full run: each writes a vitest blob report of the
+tests it ran, and the last step merges the three into one JSON report
+(`npx vitest run --merge-reports`, which runs no test) and runs
+`scripts/check-test-counts.mjs` on it with the README of the checkout. A pull
+request that changes the suite's totals and leaves a stated count as it was
+fails that step, as it would fail the next release smoke, and so does one in
+which a file was not measured. Committing a run under `results/` leaves the
+totals as they are (step 3), so it needs no README edit and passes the step;
+the run-of-record tests hold what such a commit must update, the pages that
+report the newest run's figures.
 
 ## Branch protection on `main`
 
