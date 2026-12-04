@@ -27,7 +27,8 @@
 // those pages, beside the README, and a drift there names the page.
 //
 // Usage: node scripts/check-test-counts.mjs <vitest-results.json> [path/to/README.md]
-// Exit code 0 when every stated count matches and no file went unmeasured (and for --help), 1 otherwise. Run by npm run smoke.
+// Exit code 0 when every stated count matches and no file went unmeasured (and for --help), 1 otherwise. Run by npm run smoke,
+// and by the CI job (.github/workflows/ci.yml) on the merged blob reports of its test steps.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

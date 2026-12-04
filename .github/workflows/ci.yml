@@ -44,14 +44,28 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Each test step also writes a blob report of the tests it ran, for the
+      # drift guard below. Naming a reporter drops vitest's own choice, so the
+      # steps name the two it chooses here as well: default and github-actions.
       - name: Test (atomic + integration + baseline)
-        run: npm test -- --exclude src/e2e/
+        run: npm test -- --exclude src/e2e/ --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="$RUNNER_TEMP/vitest-reports/unit.json"
         timeout-minutes: 5
 
       - name: Test (E2E — interceptors)
-        run: npx vitest run src/e2e/E2E-004 src/e2e/E2E-005 src/e2e/E2E-006
+        run: npx vitest run src/e2e/E2E-004 src/e2e/E2E-005 src/e2e/E2E-006 --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="$RUNNER_TEMP/vitest-reports/e2e-interceptors.json"
         timeout-minutes: 2
 
       - name: Test (E2E — live monitors)
-        run: npx vitest run src/e2e/E2E-001 src/e2e/E2E-002 src/e2e/E2E-003
+        run: npx vitest run src/e2e/E2E-001 src/e2e/E2E-002 src/e2e/E2E-003 --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="$RUNNER_TEMP/vitest-reports/e2e-live.json"
         timeout-minutes: 3
+
+      # The drift guard of the release smoke (scripts/release-smoke.sh). The
+      # three blob reports merge into the JSON report of one full run, no test
+      # runs again, and the guard compares every test count the README and its
+      # pages state with it: a change to the suite's totals that leaves the
+      # stated counts as they were fails here.
+      - name: README test totals (drift guard)
+        run: |
+          npx vitest run --merge-reports="$RUNNER_TEMP/vitest-reports" --reporter=json --outputFile="$RUNNER_TEMP/vitest-results.json"
+          node scripts/check-test-counts.mjs "$RUNNER_TEMP/vitest-results.json" README.md
+        timeout-minutes: 2
