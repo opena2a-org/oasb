@@ -79,10 +79,10 @@ npm run report -- test-results.json                             # writes REPORT.
 The suite is also published as [`@opena2a/oasb`](https://www.npmjs.com/package/@opena2a/oasb) for building adapters and consuming the scoring engine programmatically:
 
 ```bash
-npm install @opena2a/oasb
+npm install @opena2a/oasb arp-guard
 ```
 
-npm also installs two optional dependencies: arp-guard, the default adapter's product, and vitest, which runs the scenario files. If you select your own adapter and run no scenario file, `npm install @opena2a/oasb --omit=optional` leaves them out.
+The example below selects the default adapter, which needs arp-guard, its product, installed: without it, `getCapabilityMatrix()` throws an error that names `npm install arp-guard`. npm also installs arp-guard and vitest, which runs the scenario files, as optional dependencies of `@opena2a/oasb`. If you select your own adapter with `OASB_ADAPTER` and run no scenario file, `npm install @opena2a/oasb --omit=optional` leaves both out.
 
 ```ts
 import type { SecurityProductAdapter } from '@opena2a/oasb';
@@ -111,6 +111,8 @@ const entry = benchmark.scoreSubmission(
   [sample('m1'), sample('m2')],
 );
 console.log(entry.metrics.recall); // 0.5: one of the two malicious samples flagged
+const metrics: benchmark.AggregateMetrics = entry.metrics;
+console.log(benchmark.determineTier(metrics)); // 'listed': one category of the 5 silver needs
 ```
 
 The [test harness](docs/test-harness.md) page lists what the package exports.

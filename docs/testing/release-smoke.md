@@ -251,6 +251,16 @@ README's test counts do not include them.
   installed the build: the block it skips, and its error where Node.js
   cannot `require()` an ES module, as with
   `--no-experimental-require-module`, and where vitest's suite API throws.
+- `scripts/library-example.test.mjs`: the README's "Use as a library"
+  example, run from a fresh install of the packed tarball. It packs the
+  files `package.json` publishes with `src/` built into `dist/`, installs
+  the tarball offline with `--omit=optional` into a new project, links the
+  arp-guard `npm ci` installed in place of the one the README's install line
+  fetches, and runs the example as written: it must exit 0 and print the
+  recall and the tier its comments give. Also fails when the install line
+  does not name arp-guard, when the example does not type-check against
+  the tarball's declarations, or when, without arp-guard, it does not fail
+  with the error the README names. No step reaches the npm registry.
 - `scripts/runner-loads-no-sibling-module.test.mjs`: `runBenchmark`, built
   and copied into a library install and into a clone, loads no module from
   a `hackmyagent` directory beside the package.
