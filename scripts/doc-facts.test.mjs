@@ -16,14 +16,16 @@
 // package-lock.json installs, and that docs/testing/release-smoke.md and the
 // CHANGELOG.md entry on the secret scan state the triggers, job condition,
 // pinned gitleaks checksum and job-level permissions security.yml gives the
-// secret-scan job and the same limits of its test.
+// secret-scan job and the same limits of its test, and that corpus/README.md
+// has a row for each file of corpus/ and names no corpus file that is not
+// there.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateReport, readPackage, readScenarios } from './scenario-report.mjs';
@@ -573,6 +575,87 @@ test('CHANGELOG.md names the page that states the accepted adapter export shapes
 test('docs/pinned-benchmark.md states the uncategorized malicious count corpus/v2.json holds', () => {
   const n = samples.filter((s) => s.label === 'malicious' && !s.category).length;
   assert.ok(flat('docs/pinned-benchmark.md').includes(`also holds ${n} uncategorized malicious samples`), `${n} uncategorized malicious samples is not stated`);
+});
+
+// corpus/README.md says what each file of corpus/ is in the table whose
+// header is | File | Records | Read by | Written by |, one row a file. It
+// presents a name as a file of corpus/ in the first cell of a table whose
+// first column is File, in a ## heading, or as a corpus/ path. A name in
+// prose otherwise, such as the record.json of a run under results/, may be a
+// file of another folder, so it is not read as one of corpus/.
+const CORPUS_PAGE = 'corpus/README.md';
+const corpusFiles = () =>
+  readdirSync(join(repo, 'corpus'), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name !== 'README.md')
+    .map((entry) => entry.name)
+    .sort();
+const tableRows = (text) => {
+  const tables = [];
+  let table = null;
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('|')) {
+      table = null;
+      continue;
+    }
+    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
+    if (table === null) tables.push((table = { header: cells, rows: [] }));
+    else if (!cells.every((cell) => /^:?-+:?$/.test(cell))) table.rows.push(cells);
+  }
+  return tables;
+};
+const corpusFileTable = (text) => {
+  const tables = tableRows(text).filter((t) => t.header.join('|') === 'File|Records|Read by|Written by');
+  assert.equal(tables.length, 1, `${CORPUS_PAGE} has ${tables.length} tables headed | File | Records | Read by | Written by |, not one`);
+  return tables[0].rows.map((cells) => cells[0].replace(/^`(.*)`$/, '$1'));
+};
+const corpusNamesOnPage = (text) => {
+  const names = new Set();
+  for (const table of tableRows(text)) {
+    if (table.header[0] !== 'File') continue;
+    for (const [first] of table.rows) {
+      const name = /^`([\w.-]+\.json)`$/.exec(first);
+      if (name) names.add(name[1]);
+    }
+  }
+  for (const [, name] of text.matchAll(/^#+\s+`?([\w.-]+\.json)`?\s*$/gm)) names.add(name);
+  for (const [, name] of text.matchAll(/(?<![\w./-])corpus\/([\w.-]+\.json)\b/g)) names.add(name);
+  return [...names].sort();
+};
+
+test('the corpus/README.md name reader finds table, heading and corpus/ path names, and passes a .json of another folder', () => {
+  const page = [
+    '| File | Records | Read by | Written by |',
+    '|---|---|---|---|',
+    '| `a.json` | 1 | x | y |',
+    '',
+    '| File | Label |',
+    '|---|---|',
+    '| `b.json` | benign |',
+    '',
+    '## c.json',
+    '',
+    'Writes corpus/d.json, and the `record.json` of a run under `results/` and results/corpus/e.json name it.',
+  ].join('\n');
+  assert.deepEqual(corpusFileTable(page), ['a.json']);
+  assert.deepEqual(corpusNamesOnPage(page), ['a.json', 'b.json', 'c.json', 'd.json']);
+});
+
+test('corpus/README.md has a row in its file table for each file of corpus/', () => {
+  const rows = new Set(corpusFileTable(read(CORPUS_PAGE)));
+  const files = corpusFiles();
+  assert.ok(files.length > 0, 'corpus/ holds no file but README.md');
+  for (const file of files) {
+    assert.ok(rows.has(file), `corpus/${file} is in corpus/ but has no row in the | File | Records | Read by | Written by | table of ${CORPUS_PAGE}`);
+  }
+});
+
+test('corpus/README.md names no corpus file that is not in corpus/', () => {
+  const files = new Set(corpusFiles());
+  const names = corpusNamesOnPage(read(CORPUS_PAGE));
+  assert.ok(names.length > 0, `${CORPUS_PAGE} presents no .json name as a file of corpus/; update this test with the wording`);
+  for (const name of names) {
+    assert.ok(files.has(name), `${CORPUS_PAGE} names corpus/${name}, but corpus/ has no file ${name}`);
+  }
 });
 
 test('docs/adapters.md says a missing rebuff fails each scenario file at collection, and a missing typescript each scan', () => {
