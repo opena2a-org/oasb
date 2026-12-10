@@ -18,7 +18,8 @@
 // pinned gitleaks checksum and job-level permissions security.yml gives the
 // secret-scan job and the same limits of its test, and that corpus/README.md
 // has a row for each file of corpus/ and names no corpus file that is not
-// there.
+// there, and that scripts/README.md names each file and folder of scripts/
+// and names no script that is not there.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
@@ -655,6 +656,79 @@ test('corpus/README.md names no corpus file that is not in corpus/', () => {
   assert.ok(names.length > 0, `${CORPUS_PAGE} presents no .json name as a file of corpus/; update this test with the wording`);
   for (const name of names) {
     assert.ok(files.has(name), `${CORPUS_PAGE} names corpus/${name}, but corpus/ has no file ${name}`);
+  }
+});
+
+// scripts/README.md gives each script of scripts/ an entry under a heading
+// ### `name`. It names the test files together, as each `*.test.mjs` file of
+// the folder, and some of them one by one in backticks; it names a folder of
+// scripts/, such as fixtures/, as a scripts/ path. A name in a scripts/ path,
+// such as `node scripts/check-readme.mjs`, is also read as one of scripts/.
+// Other bare names in backticks, such as `vitest.config.ts`, may be files of
+// another folder, so they are not read as ones of scripts/. A name may be a
+// glob, such as `external-skill-*.test.mjs`. The listing of scripts/ leaves
+// out the page itself and names that start with a dot, which an editor or
+// the system may leave in a checkout.
+const SCRIPTS_PAGE = 'scripts/README.md';
+const scriptsEntries = () =>
+  readdirSync(join(repo, 'scripts'), { withFileTypes: true })
+    .filter((entry) => !entry.name.startsWith('.') && entry.name !== 'README.md')
+    .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+    .sort();
+const scriptsNamesOnPage = (text) => {
+  const names = new Set();
+  for (const [, name] of text.matchAll(/^###\s+`([^`\s]+)`\s*$/gm)) names.add(name);
+  for (const [, path] of text.matchAll(/(?<![\w./-])scripts\/([\w.*-]+(?:\/[\w.*-]*)*)/g)) names.add(path.replace(/\.+$/, ''));
+  for (const [, name] of text.matchAll(/`([\w.*-]+\.test\.mjs)`/g)) names.add(name);
+  return [...names].sort();
+};
+// The entry of scripts/ a name stands for: its first path segment, with a
+// slash when it is a folder.
+const scriptsEntryOf = (name) => (name.includes('/') ? name.slice(0, name.indexOf('/') + 1) : name);
+const scriptsGlob = (name) => new RegExp(`^${name.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`);
+
+test('the scripts/README.md name reader finds headings, scripts/ paths and test files, and passes a bare name of another folder', () => {
+  const page = [
+    '### `a.mjs`',
+    '',
+    '- How it is run: `node scripts/b.mjs --x`, or `npx tsx scripts/c.ts`.',
+    '- Run by: `d.test.mjs`, and the four `e-*.test.mjs` files. It reads `vitest.config.ts` and `src/f.test.ts`.',
+    '',
+    'Each `*.test.mjs` file in this folder; `scripts/fixtures/` holds `g.cjs`, and scripts/fixtures/h/i.json.',
+  ].join('\n');
+  assert.deepEqual(scriptsNamesOnPage(page), ['*.test.mjs', 'a.mjs', 'b.mjs', 'c.ts', 'd.test.mjs', 'e-*.test.mjs', 'fixtures/', 'fixtures/h/i.json']);
+  assert.equal(scriptsEntryOf('fixtures/h/i.json'), 'fixtures/');
+  assert.ok(scriptsGlob('e-*.test.mjs').test('e-one.test.mjs'));
+  assert.ok(!scriptsGlob('e-*.test.mjs').test('e-one.mjs'));
+  assert.ok(!scriptsGlob('a.mjs').test('aamjs'));
+});
+
+test('scripts/README.md names each file and folder of scripts/', () => {
+  const patterns = scriptsNamesOnPage(read(SCRIPTS_PAGE)).map((name) => scriptsGlob(scriptsEntryOf(name)));
+  const entries = scriptsEntries();
+  assert.ok(entries.length > 0, 'scripts/ holds nothing but README.md');
+  for (const entry of entries) {
+    const how = entry.endsWith('/')
+      ? `say what \`scripts/${entry}\` holds`
+      : `add an entry under a heading ### \`${entry}\` saying what it does, how it is run, what it reads and writes, and who runs it`;
+    assert.ok(
+      patterns.some((pattern) => pattern.test(entry)),
+      `scripts/${entry} is in scripts/ but ${SCRIPTS_PAGE} does not name it; ${how}`,
+    );
+  }
+});
+
+test('scripts/README.md names no script that is not in scripts/', () => {
+  const entries = scriptsEntries();
+  const present = new Set([...entries, 'README.md']);
+  const names = scriptsNamesOnPage(read(SCRIPTS_PAGE));
+  assert.ok(names.length > 0, `${SCRIPTS_PAGE} names no file of scripts/; update this test with the wording`);
+  for (const name of names) {
+    const entry = scriptsEntryOf(name);
+    const found = name.includes('*')
+      ? entries.some((e) => scriptsGlob(entry).test(e))
+      : present.has(entry) && existsSync(join(repo, 'scripts', name));
+    assert.ok(found, `${SCRIPTS_PAGE} names scripts/${name}, but scripts/ has no ${name.includes('*') ? 'file that matches' : name.endsWith('/') ? 'folder' : 'file'} ${name}; remove or correct its entry`);
   }
 });
 
