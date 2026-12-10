@@ -273,6 +273,68 @@ test('the verdict is PASS when a test passed and nothing failed, FAIL when somet
   assert.deepEqual(line(undefined), [1, outside]);
 });
 
+// bin/README.md says what each file of bin/ is. It names a file of bin/ in
+// the first cell of a table whose first column is File, in a ## heading, or
+// as a bin/ path such as `node bin/oasb.mjs`. Other bare names in backticks,
+// such as `package.json` or `VENDOR.json`, are files of other folders, and a
+// path such as node_modules/.bin/oasb is not one of bin/, so neither is read
+// as a name of bin/. The listing of bin/ leaves out the page itself and names
+// that start with a dot, which an editor or the system may leave there.
+const BIN_PAGE = 'bin/README.md';
+const binNamesOnPage = (text) => {
+  const names = new Set();
+  let header = null;
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('|')) {
+      header = null;
+      continue;
+    }
+    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
+    if (header === null) header = cells;
+    else if (header[0] === 'File' && !cells.every((cell) => /^:?-+:?$/.test(cell))) {
+      const name = /^`([\w.-]+)`$/.exec(cells[0]);
+      if (name) names.add(name[1]);
+    }
+  }
+  for (const [, name] of text.matchAll(/^##\s+`?([\w-]+\.[\w.-]+)`?\s*$/gm)) names.add(name);
+  for (const [, name] of text.matchAll(/(?<![\w./-])bin\/([\w-]+\.[\w-]+(?:\.[\w-]+)*)/g)) names.add(name);
+  return [...names].sort();
+};
+
+test('bin/README.md names each file of bin/, and no file that bin/ does not hold', () => {
+  const page = [
+    '| File | What it is |',
+    '|---|---|',
+    '| `a.mjs` | x |',
+    '',
+    '| Code | When |',
+    '|---|---|',
+    '| `0` | y |',
+    '',
+    '## b.json',
+    '',
+    'Run as `node bin/c.mjs`, through node_modules/.bin/d, beside `package.json`, `scripts/e.mjs` and `bin/`.',
+  ].join('\n');
+  assert.deepEqual(binNamesOnPage(page), ['a.mjs', 'b.json', 'c.mjs']);
+
+  const files = readdirSync(join(repo, 'bin'), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && entry.name !== 'README.md')
+    .map((entry) => entry.name)
+    .sort();
+  assert.ok(files.length > 0, 'bin/ holds no file but README.md');
+  const names = binNamesOnPage(readFileSync(join(repo, BIN_PAGE), 'utf8'));
+  assert.ok(names.length > 0, `${BIN_PAGE} names no file of bin/; update this test with the wording`);
+  const failures = [
+    ...files
+      .filter((file) => !names.includes(file))
+      .map((file) => `bin/${file} is in bin/ but ${BIN_PAGE} does not name it; add a row for it to the | File | table and a ## ${file} section`),
+    ...names
+      .filter((name) => !files.includes(name))
+      .map((name) => `${BIN_PAGE} names bin/${name}, but bin/ has no file ${name}; remove or correct its row and section`),
+  ];
+  assert.deepEqual(failures, [], failures.join('\n'));
+});
+
 test('from an empty directory, the command runs AT-AI-001 against arp-guard, prints PASS, exits 0 and writes nothing there', { skip, timeout: 300_000 }, () => {
   const r = oasb(['AT-AI-001']);
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
