@@ -18,16 +18,19 @@
 // pinned gitleaks checksum and job-level permissions security.yml gives the
 // secret-scan job and the same limits of its test, and that corpus/README.md
 // has a row for each file of corpus/ and names no corpus file that is not
-// there, and that scripts/README.md names each file and folder of scripts/
-// and names no script that is not there.
+// there, that scripts/README.md names each file and folder of scripts/
+// and names no script that is not there, and that results/README.md names
+// only repository paths that exist, that each entry of results/ is a folder
+// named as it gives a run folder, and that each run folder holds the files
+// it lists.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateReport, readPackage, readScenarios } from './scenario-report.mjs';
 
@@ -730,6 +733,172 @@ test('scripts/README.md names no script that is not in scripts/', () => {
       : present.has(entry) && existsSync(join(repo, 'scripts', name));
     assert.ok(found, `${SCRIPTS_PAGE} names scripts/${name}, but scripts/ has no ${name.includes('*') ? 'file that matches' : name.endsWith('/') ? 'folder' : 'file'} ${name}; remove or correct its entry`);
   }
+});
+
+// results/README.md says what a run folder of results/ is. The test reads the
+// repository paths it names: each bin/, corpus/, docs/, results/, scripts/ or
+// src/ path in its text, each link (relative to results/, with the heading
+// its #anchor names), and each folder of its list under "The folders today".
+// A run folder is named `<date>-<runid>`: the date as YYYY-MM-DD, the id of
+// lowercase letters, digits and single hyphens; it holds the files of the
+// page's | File | What it is | table. The page says the external
+// skill-scanner benchmark also writes folders under results/, named
+// differently, which it does not describe; as runs-of-record.test.ts does, a
+// folder whose record.json has that benchmark's schema (RUN_SCHEMA of
+// scripts/external-skill-benchmark.ts) is left to its own test. The listing
+// of results/ leaves out names that start with a dot, which an editor or the
+// system may leave in a checkout.
+const RESULTS_PAGE = 'results/README.md';
+const RESULTS_NAME_RULES = ['`<date>-<runid>`', 'as `YYYY-MM-DD`', 'only lowercase letters, digits and single hyphens'];
+const RUN_FOLDER_NAME = /^(\d{4})-(\d{2})-(\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const isRunFolderName = (name) => {
+  const m = RUN_FOLDER_NAME.exec(name);
+  if (!m) return false;
+  const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return date.toISOString().slice(0, 10) === `${m[1]}-${m[2]}-${m[3]}`;
+};
+const headingAnchors = (text) => {
+  const anchors = new Set();
+  const seen = new Map();
+  let fenced = false;
+  for (const line of text.split('\n')) {
+    if (FENCE.test(line)) fenced = !fenced;
+    const h = fenced ? null : /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+    if (!h) continue;
+    const base = h[1].trim().toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    anchors.add(count === 0 ? base : `${base}-${count}`);
+  }
+  return anchors;
+};
+// The repository paths the page names, as `path` or `path#anchor`, relative
+// to the root of the repository.
+const resultsPathsOnPage = (text) => {
+  const paths = new Set();
+  for (const [, path] of text.matchAll(/(?<![\w./-])((?:bin|corpus|docs|results|scripts|src)\/[\w./-]*)/g)) paths.add(path.replace(/\.+$/, ''));
+  for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+    const [file, anchor] = target.split('#');
+    const path = posix.normalize(posix.join('results', file || 'README.md'));
+    paths.add(anchor ? `${path}#${anchor}` : path);
+  }
+  const today = /^## The folders today\s*$/m.exec(text);
+  if (today) {
+    const rest = text.slice(today.index + today[0].length);
+    const end = rest.search(/^#{1,2}\s/m);
+    for (const [, name] of (end === -1 ? rest : rest.slice(0, end)).matchAll(/^- `([^`/]+\/?)`/gm)) paths.add(`results/${name}`);
+  }
+  return [...paths].sort();
+};
+const externalRunSchema = () => {
+  const found = /^export const RUN_SCHEMA = '([^']+)';$/m.exec(read('scripts/external-skill-benchmark.ts'));
+  assert.ok(found, 'scripts/external-skill-benchmark.ts exports no RUN_SCHEMA; update this test');
+  return found[1];
+};
+const recordSchema = (dir) => {
+  try {
+    return JSON.parse(readFileSync(join(repo, 'results', dir, 'record.json'), 'utf8')).schema;
+  } catch {
+    return undefined;
+  }
+};
+const resultsEntries = () =>
+  readdirSync(join(repo, 'results'), { withFileTypes: true })
+    .filter((entry) => !entry.name.startsWith('.') && entry.name !== 'README.md')
+    .sort((a, b) => a.name.localeCompare(b.name));
+const resultsRunFiles = (text) => {
+  const tables = tableRows(text).filter((t) => t.header.join('|') === 'File|What it is');
+  assert.equal(tables.length, 1, `${RESULTS_PAGE} has ${tables.length} tables headed | File | What it is |, not one; update this test with the wording`);
+  const files = tables[0].rows.map((cells) => cells[0].replace(/^`(.*)`$/, '$1'));
+  assert.ok(files.length > 0, `${RESULTS_PAGE} lists no file of a run folder in its | File | What it is | table`);
+  return files;
+};
+
+test('the results/README.md path reader finds repository paths, relative links and the folders of today, and passes a schema name', () => {
+  const page = [
+    'Scans `corpus/a.json` with `oasb-pinned-run/v1`; see [b](../docs/b.md) and [c](../docs/c.md#d-e), and results/x/.',
+    '',
+    '| File | What it is |',
+    '|---|---|',
+    '| `f.json` | f |',
+    '',
+    '```bash',
+    'npx tsx scripts/g.ts --h <dir>',
+    '```',
+    '',
+    'Read by `src/i/j.test.ts`, and [k](https://example.com/k). Written in `src/i/`.',
+    '',
+    '## The folders today',
+    '',
+    '- `2026-01-02-ab/`: one.',
+    '- `2026-01-03-cd`: two.',
+  ].join('\n');
+  assert.deepEqual(resultsPathsOnPage(page), [
+    'corpus/a.json',
+    'docs/b.md',
+    'docs/c.md#d-e',
+    'results/2026-01-02-ab/',
+    'results/2026-01-03-cd',
+    'results/x/',
+    'scripts/g.ts',
+    'src/i/',
+    'src/i/j.test.ts',
+  ]);
+  assert.deepEqual(resultsRunFiles(page), ['f.json']);
+  assert.deepEqual([...headingAnchors('# A b\n```\n## Not\n```\n## C (d), e.\n## A b')], ['a-b', 'c-d-e', 'a-b-1']);
+});
+
+test('the results/README.md run folder name is <date>-<runid>, with a real date and an id of lowercase letters, digits and single hyphens', () => {
+  for (const name of ['2026-10-10-2a89ce5d', '2026-10-10-d8306ef8', '2024-02-29-my-run-2']) assert.ok(isRunFolderName(name), name);
+  for (const name of ['2026-10-10', '2026-13-01-ab', '2026-02-30-ab', '2026-10-10-AB', '2026-10-10-a--b', '2026-10-10-ab-', '26-10-10-ab', 'notes', '2026-10-10_ab']) {
+    assert.ok(!isRunFolderName(name), name);
+  }
+});
+
+test('results/README.md names only repository paths and headings that exist', () => {
+  const paths = resultsPathsOnPage(read(RESULTS_PAGE));
+  assert.ok(paths.length > 0, `${RESULTS_PAGE} names no repository path; update this test with the wording`);
+  const problems = [];
+  for (const named of paths) {
+    const [path, anchor] = named.split('#');
+    const full = join(repo, path);
+    if (path.startsWith('..')) problems.push(`${RESULTS_PAGE} names ${path}, which is outside the repository`);
+    else if (!existsSync(full)) problems.push(`${RESULTS_PAGE} names ${path}, but the repository has no ${path}; correct or remove it`);
+    else if (path.endsWith('/') && !statSync(full).isDirectory()) problems.push(`${RESULTS_PAGE} names ${path} as a folder, but it is not one`);
+    else if (anchor && !headingAnchors(read(path)).has(anchor)) {
+      problems.push(`${RESULTS_PAGE} links to ${path}#${anchor}, but ${path} has no heading with the anchor #${anchor}`);
+    }
+  }
+  assert.deepEqual(problems, [], `${RESULTS_PAGE} is out of step with the repository:\n${problems.join('\n')}`);
+});
+
+test('results/README.md gives the run folder name each entry of results/ has, and the files each run folder holds', () => {
+  const page = read(RESULTS_PAGE);
+  const prose = flat(RESULTS_PAGE);
+  for (const rule of RESULTS_NAME_RULES) {
+    assert.ok(prose.includes(rule), `${RESULTS_PAGE} no longer says ${rule} of a run folder name; update this test with the wording`);
+  }
+  const files = resultsRunFiles(page);
+  const external = externalRunSchema();
+  const entries = resultsEntries();
+  assert.ok(entries.some((entry) => entry.isDirectory()), 'results/ holds no run folder');
+  const problems = [];
+  for (const entry of entries) {
+    const where = `results/${entry.name}`;
+    if (!entry.isDirectory()) {
+      problems.push(`${where} is not a folder; ${RESULTS_PAGE} says each entry of results/ is a run folder`);
+      continue;
+    }
+    if (recordSchema(entry.name) === external) continue;
+    if (!isRunFolderName(entry.name)) {
+      problems.push(`${where} is not named <date>-<runid> as ${RESULTS_PAGE} gives it (a YYYY-MM-DD date, then an id of lowercase letters, digits and single hyphens)`);
+    }
+    for (const file of files) {
+      if (!existsSync(join(repo, where, file))) problems.push(`${where} has no ${file}, which ${RESULTS_PAGE} lists among the files of a run folder`);
+    }
+  }
+  assert.deepEqual(problems, [], `results/ is out of step with ${RESULTS_PAGE}:\n${problems.join('\n')}`);
 });
 
 test('docs/adapters.md says a missing rebuff fails each scenario file at collection, and a missing typescript each scan', () => {
