@@ -679,6 +679,128 @@ test("the tests the harness skips as inconclusive, and the ones that pass with i
   }
 });
 
+// The CI job (.github/workflows/ci.yml) runs the suite in several steps, so
+// no step writes the report of a full run. Each writes a blob report of the
+// tests it ran, and the job's drift guard step merges them into one JSON
+// report with vitest and compares the README's counts with it. These two
+// tests hold that: the first that vitest's merge of the blob reports of two
+// runs is the report the guard reads from one run, the second that the
+// workflow's steps are wired so.
+test('the blob reports of two runs, merged by vitest, give the guard the counts and the marks of one full run', () => {
+  const repo = join(here, '..');
+  const vitest = join(repo, 'node_modules', 'vitest', 'vitest.mjs');
+  const fixture = join(here, 'fixtures', 'inconclusive-skip');
+  const dir = mkdtempSync(join(tmpdir(), 'check-test-counts-'));
+  rmSync(join(fixture, 'node_modules'), { recursive: true, force: true });
+  const before = readdirSync(fixture);
+  try {
+    const run = (...args) => {
+      const r = spawnSync(process.execPath, [vitest, 'run', '--root', fixture, '--no-cache', ...args], { cwd: repo, encoding: 'utf8' });
+      assert.equal(r.status, 0, `vitest run ${args.join(' ')}\n${r.stderr.slice(-2000)}`);
+    };
+    const blobs = join(dir, 'blobs');
+    run('src/inconclusive-skip', '--reporter=blob', `--outputFile.blob=${join(blobs, 'first.json')}`);
+    run('src/control-only', 'src/not-measured', '--reporter=blob', `--outputFile.blob=${join(blobs, 'second.json')}`);
+    assert.deepEqual(readdirSync(blobs).sort(), ['first.json', 'second.json']);
+    const out = join(dir, 'report.json');
+    run(`--merge-reports=${blobs}`, '--reporter=json', `--outputFile=${out}`);
+    assert.deepEqual(changedEntries(before, readdirSync(fixture)), [], 'the vitest runs added or removed an entry of the fixture directory');
+    // The same counts, inconclusive cases and unmeasured files as the report
+    // of one run of the fixture gives, in the test above.
+    const report = JSON.parse(readFileSync(out, 'utf8'));
+    assert.deepEqual([report.numTotalTests, report.numPassedTests, report.numPendingTests], [10, 3, 7]);
+    const live = liveCounts(report, path => assert.fail(`${path} is not a scenario file`));
+    assert.deepEqual({ total: live.total, passed: live.passed, skipped: live.skipped }, { total: 10, passed: 8, skipped: 2 });
+    assert.equal(live.inconclusive.length, 5);
+    assert.deepEqual([...live.unmeasured].sort(), ['src/control-only.test.ts', 'src/not-measured.test.ts']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * What keeps the CI workflow's drift guard from comparing the README's
+ * counts with a report of the whole suite, or null. `e2eFiles` lists the
+ * test files of src/e2e, which the steps name one by one.
+ */
+function ciDriftGuardProblem(workflow, e2eFiles) {
+  const reports = '"$RUNNER_TEMP/vitest-reports';
+  const merged = '"$RUNNER_TEMP/vitest-results.json"';
+  // Every command of the workflow: the text of a one-line `run:` and each
+  // line of a `run: |` block.
+  const commands = workflow.split(/\r?\n/).map(line => line.trim().replace(/^run: /, ''));
+  const merge = commands.findIndex(c => /^npx vitest run /.test(c) && c.includes(' --merge-reports='));
+  const runs = commands.filter(c => /^(npm test|npx vitest run)( |$)/.test(c) && !c.includes(' --merge-reports='));
+  if (runs.length === 0) return 'no step runs the suite with npm test or npx vitest run';
+  const names = [];
+  for (const run of runs) {
+    if (!run.split(' ').includes('--reporter=blob')) return `a step runs tests without the blob reporter: ${run}`;
+    const blob = /(?:^| )--outputFile\.blob=(\S+)(?= |$)/.exec(run);
+    if (!blob || !blob[1].startsWith(`${reports}/`) || !/^[\w-]+\.json"$/.test(blob[1].slice(reports.length + 1))) {
+      return `a step does not write its blob report to a file of ${reports}": ${run}`;
+    }
+    if (names.includes(blob[1])) return `two steps write the blob report ${blob[1]}`;
+    names.push(blob[1]);
+    if (merge >= 0 && commands.indexOf(run) > merge) return `a step runs tests after the reports are merged: ${run}`;
+  }
+  // Together the steps run every test file: one leaves out src/e2e/ and
+  // names no file, and each file of src/e2e is named by its ID in another.
+  if (!runs.some(run => / --exclude src\/e2e\/( |$)/.test(run) && !/ src\//.test(run.replace(' --exclude src/e2e/', '')))) {
+    return 'no step runs every test file outside src/e2e/';
+  }
+  for (const file of e2eFiles) {
+    const id = `src/e2e/${file.slice(0, file.indexOf('.'))}`;
+    if (!runs.some(run => run.split(' ').includes(id))) return `no step runs ${id}, so the merged report lacks the tests of src/e2e/${file}`;
+  }
+  if (merge < 0) return 'no step merges the blob reports with npx vitest run --merge-reports';
+  const words = commands[merge].split(' ');
+  if (!words.includes(`--merge-reports=${reports}"`)) return `the merge does not read ${reports}": ${commands[merge]}`;
+  if (!words.includes('--reporter=json') || !words.includes(`--outputFile=${merged}`)) {
+    return `the merge does not write the JSON report ${merged}: ${commands[merge]}`;
+  }
+  const guard = commands.indexOf(`node scripts/check-test-counts.mjs ${merged} README.md`);
+  if (guard < 0) return `no step runs node scripts/check-test-counts.mjs ${merged} README.md`;
+  if (guard < merge) return 'the drift guard runs before the reports are merged';
+  return null;
+}
+
+test('the CI job runs the drift guard on the merged blob reports of the steps that run the suite', () => {
+  const repo = join(here, '..');
+  const workflow = readFileSync(join(repo, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const e2eFiles = readdirSync(join(repo, 'src', 'e2e')).filter(name => name.endsWith('.test.ts'));
+  assert.ok(e2eFiles.length > 0, 'src/e2e holds no test file');
+  assert.equal(ciDriftGuardProblem(workflow, e2eFiles), null);
+
+  const guard = '          node scripts/check-test-counts.mjs "$RUNNER_TEMP/vitest-results.json" README.md\n';
+  const live = ' --reporter=blob --outputFile.blob="$RUNNER_TEMP/vitest-reports/e2e-live.json"';
+  const interceptors = '"$RUNNER_TEMP/vitest-reports/e2e-interceptors.json"';
+  const merge = '          npx vitest run --merge-reports="$RUNNER_TEMP/vitest-reports" --reporter=json --outputFile="$RUNNER_TEMP/vitest-results.json"\n';
+  for (const part of [guard, live, interceptors, merge, ' src/e2e/E2E-001 ', ' --exclude src/e2e/ ']) {
+    assert.ok(workflow.includes(part), `.github/workflows/ci.yml no longer contains ${part.trim()}`);
+  }
+  // The replacement is a function, so the `$R` of a path is not read as a
+  // replacement pattern.
+  const without = part => workflow.replace(part, () => '');
+  for (const [broken, problem] of [
+    [without(guard), /^no step runs node scripts\/check-test-counts\.mjs /],
+    [without(live), /^a step runs tests without the blob reporter: npx vitest run src\/e2e\/E2E-001 /],
+    [workflow.replace(interceptors, () => '"$RUNNER_TEMP/vitest-reports/e2e-live.json"'), /^two steps write the blob report /],
+    [workflow.replace(interceptors, () => '"$RUNNER_TEMP/e2e-interceptors.json"'), /^a step does not write its blob report to a file of /],
+    [without(' src/e2e/E2E-001'), /^no step runs src\/e2e\/E2E-001, so the merged report lacks the tests of src\/e2e\/E2E-001\./],
+    [without(' --exclude src/e2e/'), /^no step runs every test file outside src\/e2e\/$/],
+    [without(merge), /^no step merges the blob reports /],
+    [workflow.replace(' --reporter=json ', () => ' --reporter=default '), /^the merge does not write the JSON report /],
+    [`${workflow}        run: npx vitest run src/late --reporter=blob --outputFile.blob="$RUNNER_TEMP/vitest-reports/late.json"\n`, /^a step runs tests after the reports are merged: /],
+  ]) {
+    const found = ciDriftGuardProblem(broken, e2eFiles);
+    assert.match(found ?? '', problem, `expected ${problem}, got ${found}`);
+  }
+  assert.match(
+    ciDriftGuardProblem(workflow, [...e2eFiles, 'E2E-999.live-new.test.ts']) ?? '',
+    /^no step runs src\/e2e\/E2E-999, so the merged report lacks the tests of src\/e2e\/E2E-999\.live-new\.test\.ts$/,
+  );
+});
+
 test('tests in a directory the table does not name are drift', () => {
   const { drift } = compareCounts(suite({ ...FILES, 'src/harness/adapter.test.ts': 1 }), README, source);
   assert.ok(drift.includes("the test table's source rows cover 19 of the suite's 20 tests; add a row for the directory they are in"), drift.join('\n'));
