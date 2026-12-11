@@ -558,6 +558,16 @@ README's test counts do not include them.
   recall, F1, FPR, flag rate or tier there differs from the figure
   `BENCHMARK-RESULTS.md` and `docs/pinned-benchmark.md` give, or when either
   page still names those metrics as withdrawn.
+- `scripts/ci-full-history.test.mjs`: the checkout of the build-and-test
+  job of `.github/workflows/ci.yml`. The checkout action fetches one commit
+  by default, and `src/benchmark/pinned/runs-of-record.test.ts` checks that
+  each run of record's `oasb.commit` is an ancestor of `HEAD` only in a
+  checkout that is not shallow. Fails when the job's `actions/checkout@v4`
+  step does not set `fetch-depth: 0`, so when the setting is missing, set
+  to another depth or commented out, when another step sets `fetch-depth`
+  instead, or when the job has no `actions/checkout@v4` step or more than
+  one. Its last test makes each of those changes to a copy of the workflow
+  and fails when the first test passes on the copy.
 
 ## The README checks on every pull request
 
