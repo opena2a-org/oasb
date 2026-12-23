@@ -922,8 +922,7 @@ table row or a scenario file's header; or other, which says what it changes.
   triggers, `pull_request` to `main`, `push` to `main` and `schedule`
   `0 6 * * 1` (Mondays at 06:00 UTC); that the job has no job-level `if:`,
   so it runs on each of them, and fails when gitleaks reports a leak; the
-  read-only token, from the job-level `permissions: contents: read` and not
-  the workflow-level `permissions: contents: read, security-events: write`;
+  read-only token, from the job-level `permissions: contents: read`;
   the pinned gitleaks 8.30.1, the checksum's value, sha256
   `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb`, and
   the step that checks it; the download host; the pull request range, the
@@ -935,6 +934,15 @@ table row or a scenario file's header; or other, which says what it changes.
   checksum is made only where `sha256sum` is installed, as the test that
   catches it runs only there. It does not check which version of the
   checkout action the job uses.
+- The security workflow's token can only read the repository: its
+  workflow-level `permissions:` is `contents: read`. It also gave
+  `security-events: write`, which the dependency-audit and license-check
+  jobs got as they have no permissions of their own, though no job of the
+  workflow uploads a SARIF file; the secret-scan job has its own
+  `contents: read`. `scripts/secret-scan-workflow.test.mjs` fails when the
+  workflow-level permissions are anything but `contents: read`, or when a
+  job that has no `github/codeql-action/upload-sarif` step is given
+  `security-events: write` or `write-all`.
 - `scripts/placeholder-credentials.test.mjs` reports an OpenAI-shaped key
   written right after an escape sequence, such as `\n` or `\x3D`, or after a
   percent-encoded byte, such as `%3D`. A key after the letter or digit that
