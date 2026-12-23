@@ -22,16 +22,17 @@
 // and names no script that is not there, and that results/README.md names
 // only repository paths that exist, that each entry of results/ is a folder
 // named as it gives a run folder, and that each run folder holds the files
-// it lists, and that the READMEs of bin/, config/, corpus/, docs/, results/,
-// scripts/ and src/ link only to files and folders of a clean checkout.
+// it lists, and that the pages under docs/, CONTRIBUTING.md, STATUS.md and
+// the READMEs of bin/, config/, corpus/, results/, scripts/ and src/ link
+// only to files and folders of a clean checkout.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateReport, readPackage, readScenarios } from './scenario-report.mjs';
@@ -1201,17 +1202,27 @@ test('docs/testing/release-smoke.md and CHANGELOG.md give the same limits of the
   }
 });
 
-const FOLDER_READMES = ['bin', 'config', 'corpus', 'docs', 'results', 'scripts', 'src'].map((dir) => `${dir}/README.md`);
+// The pages whose links are checked: each Markdown page under docs/, at any
+// depth, and these.
+const LINKED_PAGES = ['CONTRIBUTING.md', 'STATUS.md', ...['bin', 'config', 'corpus', 'results', 'scripts', 'src'].map((dir) => `${dir}/README.md`)];
+
+// The dead links a page is known to hold, each as { page, target, reason }
+// with the target as the page writes it and a one-line reason. An entry names
+// one link, not a pattern, and goes when the link is mended or removed.
+const KNOWN_DEAD_LINKS = [];
 
 // The relative targets, as written, of the Markdown links, images and
 // reference definitions of a page. It leaves out fenced code blocks, code
-// spans, targets with a scheme and targets that are only a #fragment. It
-// reads what the folder READMEs hold; it is not a general Markdown reader.
+// spans, footnotes, targets with a scheme and targets that are only a
+// #fragment. It reads what these pages hold; it is not a general Markdown
+// reader.
 const relativeLinkTargets = (text) => {
   const prose = [];
   let fence = null;
   for (const line of text.split('\n')) {
-    const [, mark, info] = /^\s*(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    // A fence may stand in a quote or a list item. A line of backticks with
+    // another backtick after them is a code span, not a fence.
+    const [, mark, info] = /^(?:[\s>]|[-*+]\s|\d+[.)]\s)*(`{3,}(?!.*`)|~{3,})(.*)$/.exec(line) ?? [];
     if (fence) {
       if (mark?.startsWith(fence) && info.trim() === '') fence = null;
       prose.push('');
@@ -1223,17 +1234,71 @@ const relativeLinkTargets = (text) => {
   // A code span may wrap onto the next line, but not past a blank line.
   const shown = prose.join('\n').replace(/(?<!`)(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, 'code');
   return [
-    ...shown.matchAll(/\]\(\s*(?:<([^>\n]*)>|([^\s)]+))/g),
-    ...shown.matchAll(/^ {0,3}\[[^\]]+\]:\s*(?:<([^>\n]*)>|(\S+))/gm),
+    ...shown.matchAll(/\]\(\s*(?:<([^>\n]*)>|((?:[^\s()]|\([^\s()]*\))+))/g),
+    ...shown.matchAll(/^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>\n]*)>|(\S+))/gm),
   ]
     .map(([, angled, bare]) => angled ?? bare)
     .filter((target) => !target.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(target));
 };
 
-test('folder READMEs link only to paths that exist', () => {
+// The names .gitignore gives. A build or a run writes them, such as dist/, so
+// one may be on disk but is not in a clean checkout.
+const ignoredNames = () =>
+  read('.gitignore')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      const name = line.replace(/\/$/, '');
+      assert.doesNotMatch(name, /[/!?[\]\\]|\*\*/, `.gitignore has the pattern ${line}, which this test does not read; teach ignoredNames() to`);
+      return new RegExp(`^${name.replace(/[.+^${}()|]/g, '\\$&').replace(/\*/g, '.*')}$`);
+    });
+
+// Whether root holds the file or folder of a normalized path, by the names its
+// folders list: a disk that ignores case would find a name in the wrong case.
+const inCheckout = (root, path, ignored) => {
+  let at = root;
+  for (const name of path.split('/').filter((part) => part && part !== '.')) {
+    if (ignored.some((pattern) => pattern.test(name))) return false;
+    if (!statSync(at).isDirectory() || !readdirSync(at).includes(name)) return false;
+    at = join(at, name);
+  }
+  return !path.endsWith('/') || statSync(at).isDirectory();
+};
+
+// What is wrong with the links of the pages under root: each dead link that is
+// not in known, and each entry of known that is not a dead link of its page.
+const linkProblems = (root, pages, known) => {
+  const ignored = ignoredNames();
+  const problems = [];
+  const dead = [];
+  for (const page of pages) {
+    if (!inCheckout(root, page, ignored)) {
+      problems.push(`${page} is missing`);
+      continue;
+    }
+    for (const target of new Set(relativeLinkTargets(readFileSync(join(root, page), 'utf8')))) {
+      const path = posix.join(posix.dirname(page), target.replace(/[?#].*$/, ''));
+      if (inCheckout(root, path, ignored)) continue;
+      dead.push({ page, target });
+      if (!known.some((entry) => entry.page === page && entry.target === target)) {
+        problems.push(`${page} links to ${target}, but a clean checkout has no file or folder ${path}`);
+      }
+    }
+  }
+  for (const { page, target, reason } of known) {
+    if (!reason?.trim() || reason.includes('\n')) problems.push(`the known dead link ${target} of ${page} has no one-line reason`);
+    if (!dead.some((link) => link.page === page && link.target === target)) {
+      problems.push(`${page} has no dead link to ${target} any more; remove it from KNOWN_DEAD_LINKS`);
+    }
+  }
+  return problems;
+};
+
+test('docs pages link only to paths that exist', () => {
   const sample = [
     'See [a](a.md), [`b`](../b/#c), ![d](<d e.png>) and [f',
-    'g](g.md?h "title"), not [i](https://example.com), [j](mailto:j@example.com) or [k](#k).',
+    'g](g(1).md?h "title"), not [i](https://example.com), [j](mailto:j@example.com) or [k](#k).',
     'Nor `[l](l.md)`, ``[m`](m.md)`` or `n',
     '[n](n.md)`.',
     '',
@@ -1241,32 +1306,42 @@ test('folder READMEs link only to paths that exist', () => {
     '[o](o.md)',
     '```',
     '',
+    '- ```md',
+    '  [s](s.md)',
+    '  ```',
+    '',
+    '```[t](t.md)``` is a code span',
+    '',
     '[p]: ../p.md#q',
     '[r]: https://example.com/r',
+    '[^u]: A footnote',
   ].join('\n');
-  assert.deepEqual(relativeLinkTargets(sample), ['a.md', '../b/#c', 'd e.png', 'g.md?h', '../p.md#q']);
+  assert.deepEqual(relativeLinkTargets(sample), ['a.md', '../b/#c', 'd e.png', 'g(1).md?h', '../p.md#q']);
 
-  // The files git tracks are those of a clean checkout; one that a build or
-  // a run writes, such as dist/, may be on disk but is not among them.
-  const git = spawnSync('git', ['ls-files', '-z'], { cwd: repo, encoding: 'utf8' });
-  assert.equal(git.status, 0, `git ls-files did not list the files of the checkout: ${git.error ?? git.stderr}`);
-  const files = new Set(git.stdout.split('\0').filter((file) => file && existsSync(join(repo, file))));
-  const folders = new Set(['.']);
-  for (const file of files) {
-    for (let dir = posix.dirname(file); dir !== '.'; dir = posix.dirname(dir)) folders.add(dir);
+  // The check itself, on a page with one live and one dead link.
+  const fixture = mkdtempSync(join(tmpdir(), 'oasb-doc-links-'));
+  try {
+    mkdirSync(join(fixture, 'docs'));
+    writeFileSync(join(fixture, 'live.md'), '# Live\n');
+    writeFileSync(join(fixture, 'docs/page.md'), 'A [live](../live.md?a#b) and a [dead](../dead.md#c) link.\n');
+    const check = (...known) => linkProblems(fixture, ['docs/page.md'], known);
+    const entry = (target) => ({ page: 'docs/page.md', target, reason: 'a fixture' });
+    const reported = 'docs/page.md links to ../dead.md#c, but a clean checkout has no file or folder dead.md';
+    const stale = (target) => `docs/page.md has no dead link to ${target} any more; remove it from KNOWN_DEAD_LINKS`;
+    assert.deepEqual(check(), [reported]);
+    assert.deepEqual(check(entry('../dead.md#c')), []);
+    assert.deepEqual(check(entry('../*.md#c')), [reported, stale('../*.md#c')]);
+    assert.deepEqual(check(entry('../dead.md#c'), entry('../live.md?a#b')), [stale('../live.md?a#b')]);
+    assert.deepEqual(check(entry('../dead.md#c'), entry('../gone.md')), [stale('../gone.md')]);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
   }
-  const problems = [];
-  for (const page of FOLDER_READMES) {
-    if (!files.has(page)) {
-      problems.push(`${page} is missing`);
-      continue;
-    }
-    for (const target of relativeLinkTargets(read(page))) {
-      const path = posix.join(posix.dirname(page), target.replace(/[?#].*$/, ''));
-      if (!files.has(path) && !folders.has(path.replace(/\/$/, ''))) {
-        problems.push(`${page} links to ${target}, but a clean checkout has no file or folder ${path}`);
-      }
-    }
-  }
-  assert.deepEqual(problems, [], `a folder README is missing or links to a path that does not exist:\n${problems.join('\n')}`);
+
+  const docs = readdirSync(join(repo, 'docs'), { recursive: true })
+    .map((file) => `docs/${file.replaceAll('\\', '/')}`)
+    .filter((file) => file.endsWith('.md'))
+    .sort();
+  assert.ok(docs.includes('docs/README.md') && docs.some((page) => page.split('/').length > 2), 'the pages under docs/ were not found at every depth');
+  const problems = linkProblems(repo, [...docs, ...LINKED_PAGES], KNOWN_DEAD_LINKS);
+  assert.deepEqual(problems, [], `a page is missing or links to a path that does not exist, or KNOWN_DEAD_LINKS is out of date:\n${problems.join('\n')}`);
 });
