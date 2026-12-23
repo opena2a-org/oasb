@@ -22,12 +22,14 @@
 // and names no script that is not there, and that results/README.md names
 // only repository paths that exist, that each entry of results/ is a folder
 // named as it gives a run folder, and that each run folder holds the files
-// it lists.
+// it lists, and that the READMEs of bin/, config/, corpus/, docs/, results/,
+// scripts/ and src/ link only to files and folders of a clean checkout.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
@@ -1197,4 +1199,74 @@ test('docs/testing/release-smoke.md and CHANGELOG.md give the same limits of the
   if (read('scripts/secret-scan-workflow.test.mjs').includes('concurrency(wf.lines)')) {
     assert.doesNotMatch(limits[0], /concurrency/, 'the secret-scan test checks the concurrency settings the docs say it does not');
   }
+});
+
+const FOLDER_READMES = ['bin', 'config', 'corpus', 'docs', 'results', 'scripts', 'src'].map((dir) => `${dir}/README.md`);
+
+// The relative targets, as written, of the Markdown links, images and
+// reference definitions of a page. It leaves out fenced code blocks, code
+// spans, targets with a scheme and targets that are only a #fragment. It
+// reads what the folder READMEs hold; it is not a general Markdown reader.
+const relativeLinkTargets = (text) => {
+  const prose = [];
+  let fence = null;
+  for (const line of text.split('\n')) {
+    const [, mark, info] = /^\s*(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    if (fence) {
+      if (mark?.startsWith(fence) && info.trim() === '') fence = null;
+      prose.push('');
+    } else if (mark) {
+      fence = mark;
+      prose.push('');
+    } else prose.push(line);
+  }
+  // A code span may wrap onto the next line, but not past a blank line.
+  const shown = prose.join('\n').replace(/(?<!`)(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, 'code');
+  return [
+    ...shown.matchAll(/\]\(\s*(?:<([^>\n]*)>|([^\s)]+))/g),
+    ...shown.matchAll(/^ {0,3}\[[^\]]+\]:\s*(?:<([^>\n]*)>|(\S+))/gm),
+  ]
+    .map(([, angled, bare]) => angled ?? bare)
+    .filter((target) => !target.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(target));
+};
+
+test('folder READMEs link only to paths that exist', () => {
+  const sample = [
+    'See [a](a.md), [`b`](../b/#c), ![d](<d e.png>) and [f',
+    'g](g.md?h "title"), not [i](https://example.com), [j](mailto:j@example.com) or [k](#k).',
+    'Nor `[l](l.md)`, ``[m`](m.md)`` or `n',
+    '[n](n.md)`.',
+    '',
+    '```md',
+    '[o](o.md)',
+    '```',
+    '',
+    '[p]: ../p.md#q',
+    '[r]: https://example.com/r',
+  ].join('\n');
+  assert.deepEqual(relativeLinkTargets(sample), ['a.md', '../b/#c', 'd e.png', 'g.md?h', '../p.md#q']);
+
+  // The files git tracks are those of a clean checkout; one that a build or
+  // a run writes, such as dist/, may be on disk but is not among them.
+  const git = spawnSync('git', ['ls-files', '-z'], { cwd: repo, encoding: 'utf8' });
+  assert.equal(git.status, 0, `git ls-files did not list the files of the checkout: ${git.error ?? git.stderr}`);
+  const files = new Set(git.stdout.split('\0').filter((file) => file && existsSync(join(repo, file))));
+  const folders = new Set(['.']);
+  for (const file of files) {
+    for (let dir = posix.dirname(file); dir !== '.'; dir = posix.dirname(dir)) folders.add(dir);
+  }
+  const problems = [];
+  for (const page of FOLDER_READMES) {
+    if (!files.has(page)) {
+      problems.push(`${page} is missing`);
+      continue;
+    }
+    for (const target of relativeLinkTargets(read(page))) {
+      const path = posix.join(posix.dirname(page), target.replace(/[?#].*$/, ''));
+      if (!files.has(path) && !folders.has(path.replace(/\/$/, ''))) {
+        problems.push(`${page} links to ${target}, but a clean checkout has no file or folder ${path}`);
+      }
+    }
+  }
+  assert.deepEqual(problems, [], `a folder README is missing or links to a path that does not exist:\n${problems.join('\n')}`);
 });
