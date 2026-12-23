@@ -7048,3 +7048,14 @@ test('on a dated page the text after a <title> start tag is hidden up to </title
     assert.equal(r.status, 0, `${intro}\n${r.stderr}`);
   }
 });
+
+for (const name of ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript', 'plaintext']) {
+  test(`a <${name}> start tag inside an image whose definition only one renderer reads starts no element: an href after the image is read`, () => {
+    // With a tab after the ]:, markdown-it 14.1.0 reads the definition and
+    // commonmark.js 0.31.2 does not, so markdown-it makes the link after the
+    // image.
+    const r = check(`![x <${name}>][ref] <a href='docs/nowhere.md'>y</a>\n\n[ref]:\tdocs/guide.md\n`);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /^README: line 11: link target "docs\/nowhere\.md" does not exist\.$/m);
+  });
+}

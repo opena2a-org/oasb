@@ -890,7 +890,9 @@ const DESTINATION = 'destination';
 // The elements whose text a browser reads as text (RAW_TEXT_ENDS) are
 // followed over that raw HTML, but for raw HTML that starts inside such an
 // image, with one tracker that rawTextElements() makes of the lines, as
-// rawHrefs() reads the raw HTML with it; while one of them is open, the
+// rawHrefs() reads the raw HTML with it, and no tag opens one inside an
+// image whose reference `defined.either`, when given, finds that at least
+// one renderer reads a definition of; while one of them is open, the
 // raw HTML inside an image is its text, and altHrefs() is not given it,
 // nor while a comment that raw HTML outside the image leaves open is, as
 // markdown-it writes the description as text that ends no comment. A
@@ -926,7 +928,18 @@ function paragraphCodeSpans(lines, texts = [], defined = () => false, end = null
   let images;
   const isImage = ([start, , sure, label]) => text[start] === '!' && (sure || (label !== null && defined(label)));
   const imageAt = (at) => partHolding((images ??= linkSyntax(text, isImage)), at);
-  const elements = rawTextElements(text);
+  // The images whose definition at least one renderer reads, as
+  // defined.either() tests it, found the first time a tag is met that may
+  // start an element whose text a browser reads as text. A tag inside one
+  // starts none, as the renderer that reads the definition writes no element
+  // there and makes the links after the image.
+  let eitherImages;
+  const isEitherImage = ([start, , , label]) => text[start] === '!' && label !== null && defined.either?.(label);
+  const tracker = rawTextElements(text);
+  const elements = {
+    ...tracker,
+    start: (at) => partHolding((eitherImages ??= linkSyntax(text, isEitherImage)), at) === undefined && tracker.start(at),
+  };
   // What a renderer may write other than text between two pieces of raw
   // HTML, as far as read: each code span, autolink, and destination and
   // title of an inline link that linkAt() has read, as [from, to, kind] in
@@ -3492,7 +3505,9 @@ const textIndex = (line, text) => (line.endsWith('\r') && !text.endsWith('\r') ?
 // Whether a page defines a reference, for paragraphCodeSpans(): a test of
 // a label, as linkSyntax() gives one, that says whether definedLabels()
 // reads, on `lines`, the lines of the page, a definition under each key of
-// that label, so that both renderers find one. Its hidden(line) gives the
+// that label, so that both renderers find one. Its either(label) says
+// whether it reads one under any of those keys, so that at least one
+// renderer finds it. Its hidden(line) gives the
 // index in a line of the page from which both renderers hide the rest of
 // the line, as definedLabels() reads it, or -1 where they hide none of it.
 // The page is read the first time either is asked.
@@ -3501,6 +3516,10 @@ function referencesOf(lines) {
   const defines = (label) => {
     definitions ??= definedLabels(lines);
     return labelKeys(label).every((key, k) => definitions.keys[k].has(key));
+  };
+  defines.either = (label) => {
+    definitions ??= definedLabels(lines);
+    return labelKeys(label).some((key, k) => definitions.keys[k].has(key));
   };
   defines.hidden = (line) => (definitions ??= definedLabels(lines)).hidden.get(line) ?? -1;
   return defines;
