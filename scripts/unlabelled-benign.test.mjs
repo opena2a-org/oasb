@@ -1,15 +1,20 @@
 // Tests for the unlabelled benign set (src/benchmark/unlabelled-benign.ts) and
 // its scores on the pinned run of record (scripts/score-unlabelled-benign.ts),
 // and that BENCHMARK-RESULTS.md and docs/pinned-benchmark.md give those scores.
+// Also tests that the scoring engine leaves out the malicious samples without
+// an attack category (src/benchmark/eligibility.ts), so that recall is over the
+// 270 fixtures, and that the corpus example in docs/pinned-benchmark.md runs.
 // Nothing is scanned: the run's own corpus-predictions.jsonl is read.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,5 +118,88 @@ test('the tier on the set follows the published thresholds', async () => {
   for (const s of Object.values(scores)) {
     const tier = scoring.determineTier({ f1: s.f1, fpr: s.fpr, categoryCoverage: s.categoryCoverage, kappaVsHMA: s.kappaVsBaseline, precision: s.precision, recall: s.recall, categoryMetrics: [] });
     assert.equal(tier, s.tier, s.adapterId);
+  }
+});
+
+// The saved predictions of one scanner in the pinned run, as a submission.
+function savedSubmission(adapterId) {
+  const results = read('results/2026-10-10-2a89ce5d/corpus-predictions.jsonl')
+    .trimEnd().split('\n').map((line) => JSON.parse(line))
+    .filter((p) => p.adapterId === adapterId)
+    .map((p) => ({ sampleId: p.sampleId, verdict: p.verdict, category: p.predictedCategory ?? undefined }));
+  return { scannerId: adapterId, scannerName: adapterId, scannerVersion: '', submittedAt: '', datasetVersion: '', results };
+}
+
+for (const [id, want] of Object.entries(PUBLISHED)) {
+  test(`${id}'s saved predictions score ${want.detected}/270 on the raw corpus samples and on the categorized set`, async () => {
+    const { scoreSubmission } = await load('../src/benchmark/scoring.ts', 'scoreSubmission');
+    const categorized = samples.filter((s) => s.label !== 'malicious' || s.category);
+    assert.equal(samples.length - categorized.length, 225);
+    const raw = scoreSubmission(savedSubmission(id), samples);
+    assert.equal(raw.metrics.recall, want.recall);
+    const sum = (key) => raw.metrics.categoryMetrics.reduce((n, c) => n + c[key], 0);
+    assert.equal(sum('truePositives'), want.detected);
+    assert.equal(sum('truePositives') + sum('falseNegatives'), 270);
+    assert.deepEqual(raw, scoreSubmission(savedSubmission(id), categorized));
+  });
+}
+
+test('a malicious sample without an attack category counts in no metric, flagged or not, and not in kappa', async () => {
+  const { scoreSubmission } = await load('../src/benchmark/scoring.ts', 'scoreSubmission');
+  const base = { source: 'registry', version: 't', artifactType: 'skill', content: '' };
+  const kept = [
+    { ...base, id: 'a', label: 'malicious', category: 'persistence' },
+    { ...base, id: 'b', label: 'malicious', category: 'persistence' },
+    { ...base, id: 'c', label: 'benign' },
+    { ...base, id: 'd', label: 'benign' },
+  ];
+  const stubs = [{ ...base, id: 'x', label: 'malicious' }, { ...base, id: 'y', label: 'malicious' }];
+  const submission = (verdicts) => ({
+    ...savedSubmission('none'),
+    results: Object.entries(verdicts).map(([sampleId, verdict]) => ({ sampleId, verdict })),
+  });
+  const scanner = submission({ a: 'malicious', b: 'benign', c: 'malicious', d: 'benign', x: 'malicious', y: 'benign' });
+  const baseline = submission({ a: 'malicious', b: 'malicious', c: 'benign', d: 'benign', x: 'benign', y: 'malicious' });
+  const { metrics } = scoreSubmission(scanner, [...kept, ...stubs], baseline);
+  assert.deepEqual([metrics.recall, metrics.precision, metrics.fpr], [0.5, 0.5, 0.5]);
+  assert.deepEqual(metrics, scoreSubmission(scanner, kept, baseline).metrics);
+});
+
+test('runBenchmark scans and counts only the samples that are scored', async () => {
+  const { runBenchmark } = await load('../src/benchmark/runner.ts', 'runBenchmark');
+  const base = { source: 'registry', version: 't', artifactType: 'skill', content: '' };
+  const scanned = [];
+  const adapter = {
+    id: 'made-up', name: 'Made-up scanner', version: '0',
+    scan: async (_content, sampleId) => {
+      scanned.push(sampleId);
+      return { sampleId, verdict: 'malicious' };
+    },
+  };
+  const run = await runBenchmark([
+    { ...base, id: 'a', label: 'malicious', category: 'persistence' },
+    { ...base, id: 'x', label: 'malicious' },
+    { ...base, id: 'c', label: 'benign' },
+  ], [adapter]);
+  assert.deepEqual(scanned, ['a', 'c']);
+  assert.equal(run.sampleCount, 2);
+});
+
+test('the corpus example in docs/pinned-benchmark.md prints the published 192/270 and recall', () => {
+  const doc = read('docs/pinned-benchmark.md').replace(/\r\n/g, '\n');
+  const section = doc.split('### Score a submission on the corpus\n')[1];
+  assert.ok(section, 'docs/pinned-benchmark.md has no "Score a submission on the corpus" section');
+  const code = /```ts\n([\s\S]*?)```/.exec(section)[1];
+  assert.ok(code.includes("'./src/"), 'the example does not import the scoring engine of the checkout');
+  const dir = mkdtempSync(join(tmpdir(), 'oasb-corpus-example-'));
+  try {
+    // Written outside the checkout, so its import of src/ is made absolute.
+    const file = join(dir, 'score-corpus.ts');
+    writeFileSync(file, code.replace("'./src/", `'${pathToFileURL(repo).href}/src/`));
+    const r = spawnSync(process.execPath, [join(repo, 'node_modules/tsx/dist/cli.mjs'), file], { cwd: repo, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.trimEnd().split('\n'), ['192/270', '0.7111']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -15,6 +15,7 @@
  * nothing is rescanned. Edge cases are left out, as everywhere else.
  */
 
+import { eligibleSamples } from './eligibility.js';
 import { scoreSubmission } from './scoring.js';
 import type { BenchmarkSample, BenchmarkTier, ScannerResult } from './types.js';
 
@@ -26,8 +27,8 @@ export function hasScannerVerdict(sample: BenchmarkSample): boolean {
 
 /** The categorized malicious samples and the benign samples no scanner labeled. */
 export function unlabelledBenignSet(samples: BenchmarkSample[]): BenchmarkSample[] {
-  return samples.filter(
-    (s) => (s.label === 'malicious' && s.category !== undefined) || (s.label === 'benign' && !hasScannerVerdict(s)),
+  return eligibleSamples(samples).filter(
+    (s) => s.label === 'malicious' || (s.label === 'benign' && !hasScannerVerdict(s)),
   );
 }
 

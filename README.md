@@ -115,7 +115,7 @@ const metrics: benchmark.AggregateMetrics = entry.metrics;
 console.log(benchmark.determineTier(metrics)); // 'listed': one category of the 5 silver needs
 ```
 
-The [test harness](docs/test-harness.md) page lists what the package exports.
+The [test harness](docs/test-harness.md) page lists what the package exports. To score a scanner on the bundled corpus, use the example in [Score a submission on the corpus](docs/pinned-benchmark.md#score-a-submission-on-the-corpus).
 
 ## Usage via OpenA2A CLI
 

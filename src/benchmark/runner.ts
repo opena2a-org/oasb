@@ -8,6 +8,7 @@
  *   npx tsx src/benchmark/runner.ts --dataset=corpus/v1.json --output=results/
  */
 
+import { eligibleSamples } from './eligibility.js';
 import { scoreSubmission, determineTier } from './scoring.js';
 import type {
   BenchmarkSample,
@@ -212,12 +213,14 @@ export interface ComparisonRow {
 }
 
 /**
- * Run all scanner adapters against a dataset and produce comparison.
+ * Run all scanner adapters against a dataset and produce comparison. Only the
+ * samples the scoring engine scores are scanned and counted in `sampleCount`.
  */
 export async function runBenchmark(
   dataset: BenchmarkSample[],
   adapters: ScannerAdapter[],
 ): Promise<BenchmarkRunResult> {
+  const samples = eligibleSamples(dataset);
   const scannerResults = new Map<string, LeaderboardEntry>();
   const comparisonTable: ComparisonRow[] = [];
 
@@ -229,7 +232,7 @@ export async function runBenchmark(
   for (const adapter of adapters) {
     const results: ScannerResult[] = [];
 
-    for (const sample of dataset) {
+    for (const sample of samples) {
       const result = await adapter.scan(sample.content, sample.id, sample.artifactType);
       results.push(result);
     }
@@ -251,7 +254,7 @@ export async function runBenchmark(
   // Pass 2: score every submission against the same frozen baseline.
   for (const submission of submissions) {
     const isHMABaseline = submission === hmaBaseline;
-    const entry = scoreSubmission(submission, dataset, hmaBaseline, isHMABaseline);
+    const entry = scoreSubmission(submission, samples, hmaBaseline, isHMABaseline);
     scannerResults.set(submission.scannerId, entry);
 
     comparisonTable.push({
@@ -270,7 +273,7 @@ export async function runBenchmark(
     comparisonTable,
     runDate: new Date().toISOString(),
     datasetVersion: 'v1.0',
-    sampleCount: dataset.length,
+    sampleCount: samples.length,
   };
 }
 

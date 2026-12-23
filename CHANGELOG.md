@@ -3827,6 +3827,23 @@ table row or a scenario file's header; or other, which says what it changes.
   `</script>` from ending it. Each of the other start tags above gives the
   same exits. A `>` inside a quoted value is still part of the value.
 
+## Submissions are scored on the categorized set - 2026-12-23
+
+`benchmark.scoreSubmission` counted every malicious sample it was passed. On
+the raw samples of `corpus/v2.json` that includes the 225 registry samples
+labeled malicious that have no attack category, which the published figures
+leave out: the full pipeline's predictions of the pinned run of 2026-10-10
+scored 192/495 (38.8%) where the published recall is 192/270 (71.1%). The
+releases 0.4.0 and 0.4.1 score this way.
+
+It now leaves a malicious sample without an attack category out of every
+metric, so both inputs give 192/270. The rule is `eligibleSamples` in
+`src/benchmark/eligibility.ts`, exported under `benchmark`; `runBenchmark`,
+the pinned harness, the unlabelled benign set and the `--categorized-only`
+flag of the development runner use it too. No published figure changes.
+docs/pinned-benchmark.md has an example that scores the corpus, and
+`scripts/unlabelled-benign.test.mjs` runs it on the saved predictions.
+
 ## FPR and tiers on the unlabelled benign set - 2026-11-23
 
 Precision, F1, false-positive rate, flag rate and tier are reported again,

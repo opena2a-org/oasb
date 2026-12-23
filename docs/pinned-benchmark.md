@@ -300,7 +300,40 @@ On the bundled corpus, recall is published over the whole malicious class, and F
 | Benign | 3,881 | 3,704 labeled benign from the scanner under test's own registry scan results (see below), 177 hand-authored |
 | Edge cases | 94 | Security tools, defensive governance, broad-permission configs |
 
-> The published results below were produced on this 4,245-sample categorized set. The corpus file (`corpus/v2.json`) also holds 225 uncategorized malicious samples, which it already held when both published runs excluded them; the `--categorized-only` flag used by the runner pins evaluation to the 270 categorized malicious samples (30 × 9) so the numbers are reproducible.
+> The published results below were produced on this 4,245-sample categorized set. The corpus file (`corpus/v2.json`) also holds 225 uncategorized malicious samples, which it already held when both published runs excluded them; the `--categorized-only` flag used by the runner pins evaluation to the 270 categorized malicious samples (30 × 9) so the numbers are reproducible. `scoreSubmission` leaves the same 225 samples out of every metric itself (`src/benchmark/eligibility.ts`), so it gives the same recall whether it is passed every sample of the file or the categorized set.
+
+### Score a submission on the corpus
+
+The corpus is in the repository, not in the npm package, so this example runs in an OASB checkout. It scores the full pipeline's predictions from the pinned run; put your scanner's verdicts in `results` to score them instead. Save it as `score-corpus.ts` in the root of the checkout and run `npx tsx score-corpus.ts`. Delete the file before a pinned run, which refuses a checkout with untracked files.
+
+```ts
+import { readFileSync } from 'node:fs';
+import * as benchmark from './src/benchmark/index.js';
+
+const corpus: benchmark.BenchmarkDataset = JSON.parse(readFileSync('corpus/v2.json', 'utf8'));
+// The categorized set: without the 225 registry samples labeled malicious that have no attack category.
+const samples = benchmark.eligibleSamples(corpus.samples);
+
+const results: benchmark.ScannerResult[] = readFileSync('results/2026-10-10-2a89ce5d/corpus-predictions.jsonl', 'utf8')
+  .trimEnd().split('\n').map((line) => JSON.parse(line))
+  .filter((p) => p.adapterId === 'hma-pipeline')
+  .map((p) => ({ sampleId: p.sampleId, verdict: p.verdict, category: p.predictedCategory ?? undefined }));
+
+const entry = benchmark.scoreSubmission(
+  {
+    scannerId: 'hma-pipeline', scannerName: 'HMA Full Pipeline', scannerVersion: '0.33.2',
+    submittedAt: new Date().toISOString(), datasetVersion: corpus.version, results,
+  },
+  samples,
+);
+
+const malicious = new Set(samples.filter((s) => s.label === 'malicious').map((s) => s.id));
+const hits = results.filter((r) => r.verdict === 'malicious' && malicious.has(r.sampleId)).length;
+console.log(`${hits}/${malicious.size}`); // 192/270
+console.log(entry.metrics.recall); // 0.7111
+```
+
+Report only recall from this result. Its precision, F1, FPR and tier read the whole benign class, most of which the scanner under test labeled; `scripts/score-unlabelled-benign.ts` scores those on the unlabelled benign set (see [Latest Results](#latest-results-pinned-run-2026-10-10-2026-06-05-run-partially-withdrawn-2026-08-09)).
 
 ### Benchmark Runner
 
