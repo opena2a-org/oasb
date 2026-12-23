@@ -201,6 +201,13 @@ function computeAggregateMetrics(
 
 /**
  * Compute Cohen's Kappa agreement between two scanners.
+ *
+ * Both parts of kappa use the two classes the rest of the engine scores on:
+ * flagged malicious, or not. A `benign` and an `unknown` verdict are the same
+ * class, as they are for recall and FPR, so two scanners that differ only in
+ * benign against unknown agree. Observed agreement once compared the three
+ * verdicts while chance agreement used these two classes, which put such a
+ * pair below chance.
  */
 function computeCohensKappa(
   scanner1: Map<string, ScannerResult>,
@@ -216,10 +223,13 @@ function computeCohensKappa(
     const r2 = scanner2.get(sample.id);
     if (!r1 || !r2) continue;
 
+    const flagged1 = r1.verdict === 'malicious';
+    const flagged2 = r2.verdict === 'malicious';
+
     total++;
-    if (r1.verdict === r2.verdict) agree++;
-    if (r1.verdict === 'malicious') s1Mal++;
-    if (r2.verdict === 'malicious') s2Mal++;
+    if (flagged1 === flagged2) agree++;
+    if (flagged1) s1Mal++;
+    if (flagged2) s2Mal++;
   }
 
   if (total === 0) return 0;

@@ -188,6 +188,38 @@ describe('Benchmark Scoring Engine', () => {
     expect(entry.metrics.kappaVsHMA).toBe(1);
   });
 
+  it('computes both parts of Cohen\'s kappa on flagged malicious or not, so unknown counts as benign does (regression)', () => {
+    const four: BenchmarkSample[] = [malicious('k1', 'supply_chain'), benign('k2'), benign('k3'), benign('k4')];
+    type Verdict = 'malicious' | 'benign' | 'unknown';
+    const rater = (scannerId: string, verdicts: Verdict[]): ScannerSubmission => ({
+      scannerId,
+      scannerName: scannerId,
+      scannerVersion: '1.0',
+      submittedAt: '2026-01-01T00:00:00.000Z',
+      datasetVersion: 'v1.0',
+      results: verdicts.map((verdict, i) => ({ sampleId: four[i].id, verdict })),
+    });
+    const kappa = (scanner: Verdict[], baseline: Verdict[]) =>
+      scoreSubmission(rater('scanner', scanner), four, rater('hma-baseline', baseline)).metrics.kappaVsHMA;
+
+    // Mixed verdicts: the two disagree only on benign against unknown, and
+    // neither is a malicious flag. Observed agreement compared the three
+    // verdicts (2 of 4) while chance agreement used flagged or not (10/16),
+    // which gave (0.5 - 0.625) / 0.375 = -0.3333. On flagged or not for both
+    // parts they agree on all four: (1 - 0.625) / 0.375 = 1.
+    expect(kappa(['malicious', 'benign', 'benign', 'benign'], ['malicious', 'benign', 'unknown', 'unknown'])).toBe(1);
+    expect(kappa(['malicious', 'benign', 'unknown', 'unknown'], ['malicious', 'benign', 'benign', 'benign'])).toBe(1);
+
+    // Binary control 1: the same verdicts, no unknown.
+    expect(kappa(['malicious', 'benign', 'benign', 'benign'], ['malicious', 'benign', 'benign', 'benign'])).toBe(1);
+
+    // Binary control 2: one disagreement on a flag. Agreement 3 of 4, chance
+    // 0.5 * 0.25 + 0.5 * 0.75 = 0.5, kappa (0.75 - 0.5) / 0.5 = 0.5.
+    expect(kappa(['malicious', 'malicious', 'benign', 'benign'], ['malicious', 'benign', 'benign', 'benign'])).toBe(0.5);
+    // The same disagreement with unknown where the control says benign.
+    expect(kappa(['malicious', 'malicious', 'unknown', 'benign'], ['malicious', 'unknown', 'benign', 'unknown'])).toBe(0.5);
+  });
+
   it('handles missing scanner results gracefully', () => {
     const submission: ScannerSubmission = {
       scannerId: 'partial-scanner',
