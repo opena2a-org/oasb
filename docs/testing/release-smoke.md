@@ -557,7 +557,12 @@ README's test counts do not include them.
   sample with a scanner verdict enters the set, when a scanner's precision,
   recall, F1, FPR, flag rate or tier there differs from the figure
   `BENCHMARK-RESULTS.md` and `docs/pinned-benchmark.md` give, or when either
-  page still names those metrics as withdrawn.
+  page still names those metrics as withdrawn. Also fails when
+  `scoreSubmission` gives another recall for the raw samples of
+  `corpus/v2.json` than for the 270 malicious fixtures the published recall
+  reads, when `runBenchmark` scans or counts a malicious sample without an
+  attack category, or when the corpus example in `docs/pinned-benchmark.md`
+  does not print `192/270` and the published recall.
 
 ## The README checks on every pull request
 

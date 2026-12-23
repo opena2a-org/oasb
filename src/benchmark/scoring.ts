@@ -6,6 +6,7 @@
  * Computes Cohen's Kappa vs HMA baseline.
  */
 
+import { eligibleSamples } from './eligibility.js';
 import {
   type AttackCategory,
   type AggregateMetrics,
@@ -44,6 +45,10 @@ export const TIER_THRESHOLDS: Record<BenchmarkTier, TierThresholds> = {
 /**
  * Score a scanner submission against a labeled benchmark dataset.
  *
+ * Only the eligible samples are scored (see eligibility.ts): a malicious
+ * sample without an attack category counts in no metric, so the raw samples of
+ * corpus/v2.json and its categorized set give the same result.
+ *
  * @param isHMABaseline  Marks this submission as the HMA reference baseline.
  *   The baseline's Cohen's Kappa is computed against itself (1.0) and the
  *   kappa gate is treated as satisfied; pass the frozen baseline submission
@@ -56,9 +61,11 @@ export function scoreSubmission(
   hmaBaseline?: ScannerSubmission,
   isHMABaseline = false,
 ): LeaderboardEntry {
+  const scored = eligibleSamples(dataset);
+
   // Build lookup maps
   const sampleMap = new Map<string, BenchmarkSample>();
-  for (const sample of dataset) {
+  for (const sample of scored) {
     sampleMap.set(sample.id, sample);
   }
 
@@ -79,7 +86,7 @@ export function scoreSubmission(
     for (const result of hmaBaseline.results) {
       hmaResultMap.set(result.sampleId, result);
     }
-    kappa = computeCohensKappa(resultMap, hmaResultMap, dataset);
+    kappa = computeCohensKappa(resultMap, hmaResultMap, scored);
   }
 
   aggregate.kappaVsHMA = kappa;

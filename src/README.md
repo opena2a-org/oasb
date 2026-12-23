@@ -33,10 +33,10 @@ behaviour, false positives or anomaly detection against a learned profile.
 
 ## benchmark/
 
-The scoring engine (`scoring.ts`), the controls (`controls.ts`), the runner
-(`runner.ts`), the scanner adapters it runs (`hma-pipeline-adapter.ts`,
-`hma-real-adapter.ts`) and the pinned results (`pinned/`). `index.ts` there
-is what `src/index.ts` exports as `benchmark`. Change it to alter scoring or
+The scoring engine (`scoring.ts`), the rule for which samples it scores
+(`eligibility.ts`), the controls (`controls.ts`), the runner (`runner.ts`), the
+scanner adapters it runs (`hma-pipeline-adapter.ts`, `hma-real-adapter.ts`) and
+the pinned results (`pinned/`). `index.ts` there is what `src/index.ts` exports as `benchmark`. Change it to alter scoring or
 to add a scanner to the benchmark; the corpus it reads is in `corpus/`. See
 [the pinned benchmark](../docs/pinned-benchmark.md).
 

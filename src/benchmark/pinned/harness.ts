@@ -27,6 +27,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { arch, platform } from 'node:os';
 import { join } from 'node:path';
+import { eligibleSamples } from '../eligibility.js';
 import { DVAALoadError, loadDVAAScenarios, scanDVAAScenario, type DVAAScenarioOutcome } from '../dvaa-suite.js';
 import {
   configureHmaRoot,
@@ -214,10 +215,6 @@ function verifyAll(opts: PinnedRunOptions): AllInputs {
   return { pins, corpus, hma, nanomind, dvaaCommit: dvaa.commit, dvaaObjectFormat: dvaa.objectFormat };
 }
 
-function categorized(dataset: BenchmarkDataset): BenchmarkSample[] {
-  return dataset.samples.filter(s => s.label !== 'malicious' || s.category);
-}
-
 async function scanCorpus(
   adapter: ScannerAdapter,
   samples: BenchmarkSample[],
@@ -294,7 +291,7 @@ export async function runPinnedBenchmark(opts: PinnedRunOptions): Promise<Pinned
   } catch {
     throw new PinError(`${inputs.corpus.corpusPath} is not valid JSON`);
   }
-  const samples = categorized(dataset);
+  const samples = eligibleSamples(dataset.samples);
 
   configureHmaRoot(inputs.hma.packageDir);
   // The adapters name the model of the verified directory, not of ~/.nanomind/models.

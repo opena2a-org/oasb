@@ -22,6 +22,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HMATMEOnlyAdapter, HMAPipelineAdapter, HMAPipelineStaticAdapter } from '../src/benchmark/hma-pipeline-adapter.js';
+import { eligibleSamples } from '../src/benchmark/eligibility.js';
 import { checkUnpinnedRun } from '../src/benchmark/pinned/unpinned-guard.js';
 import { runBenchmark, formatComparisonTable, type ScannerAdapter } from '../src/benchmark/runner.js';
 import { scoreUnlabelledBenign, type UnlabelledBenignScore } from '../src/benchmark/unlabelled-benign.js';
@@ -342,9 +343,7 @@ async function main() {
   // attack category and no actual malicious content. These are metadata-flagged,
   // not content-flagged, so a content scanner cannot meaningfully detect them.
   if (categorizedOnly) {
-    samples = samples.filter(s =>
-      s.label !== 'malicious' || (s.label === 'malicious' && s.category)
-    );
+    samples = eligibleSamples(samples);
     const benignCount = samples.filter(s => s.label === 'benign').length;
     console.log(`[--categorized-only] Dropped malicious samples with no attack category. ${samples.length} remain.`);
     console.log(
