@@ -3844,6 +3844,30 @@ flag of the development runner use it too. No published figure changes.
 docs/pinned-benchmark.md has an example that scores the corpus, and
 `scripts/unlabelled-benign.test.mjs` runs it on the saved predictions.
 
+## Cohen's kappa on two classes, flagged or not - 2026-12-23
+
+`scoreSubmission` computed the two parts of Cohen's kappa against the
+HackMyAgent baseline on different classes. Observed agreement compared the
+three verdicts, `malicious`, `benign` and `unknown`; chance agreement split
+them in two, flagged malicious or not. Two scanners that differed only in
+`benign` against `unknown` were scored as disagreeing, with a chance term
+that took them to agree: with verdicts malicious, benign, benign, benign
+against malicious, benign, unknown, unknown, kappa was (0.5 - 0.625) / 0.375
+= -0.3333.
+
+Both parts now use the two classes that recall and false-positive rate
+already use: flagged malicious, or not. `benign` and `unknown` are one class,
+and that pair scores 1. Kappa between scanners that give no `unknown` verdict
+is unchanged, and so is recall.
+
+No published figure moves. The predictions of the pinned runs of record of
+2026-10-10 (`results/2026-10-10-2a89ce5d/` and `results/2026-10-10-d8306ef8/`)
+hold no `unknown` verdict, so their kappa is the same under either
+computation, and the tiers published on the unlabelled benign set are silver
+and listed, which the kappa gate (platinum only) does not decide. A kappa
+computed before this change from predictions that hold `unknown` verdicts is
+equal or too low, never too high, and is to be recomputed.
+
 ## FPR and tiers on the unlabelled benign set - 2026-11-23
 
 Precision, F1, false-positive rate, flag rate and tier are reported again,
