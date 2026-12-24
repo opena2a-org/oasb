@@ -292,13 +292,13 @@ export function formatComparisonTable(result: BenchmarkRunResult): string {
   lines.push(`Dataset: ${result.datasetVersion} (${result.sampleCount} samples)`);
   lines.push(`Date: ${result.runDate}`);
   lines.push('');
-  const header = `${'Scanner'.padEnd(33)}| ${'Tier'.padEnd(9)}| Recall | Categories`;
+  const header = `${'Scanner'.padEnd(33)}| ${'Tier'.padEnd(13)}| Recall | Categories`;
   lines.push(header);
   lines.push('-'.repeat(header.length));
 
   for (const row of [...result.comparisonTable].sort((a, b) => b.recall - a.recall)) {
     const recall = `${(row.recall * 100).toFixed(1)}%`.padStart(6);
-    lines.push(`${row.scanner.padEnd(33)}| ${row.tier.toUpperCase().padEnd(9)}| ${recall} | ${row.categories}/9`);
+    lines.push(`${row.scanner.padEnd(33)}| ${row.tier.toUpperCase().padEnd(13)}| ${recall} | ${row.categories}/9`);
   }
 
   lines.push('');
