@@ -22,9 +22,9 @@
 // and names no script that is not there, and that results/README.md names
 // only repository paths that exist, that each entry of results/ is a folder
 // named as it gives a run folder, and that each run folder holds the files
-// it lists, and that the pages under docs/, CONTRIBUTING.md, STATUS.md and
-// the READMEs of bin/, config/, corpus/, results/, scripts/ and src/ link
-// only to files and folders of a clean checkout.
+// it lists, and that the pages under docs/, ADOPTERS.md, CONTRIBUTING.md,
+// STATUS.md and the READMEs of bin/, config/, corpus/, results/, scripts/ and
+// src/ link only to files and folders of a clean checkout.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
@@ -1204,7 +1204,7 @@ test('docs/testing/release-smoke.md and CHANGELOG.md give the same limits of the
 
 // The pages whose links are checked: each Markdown page under docs/, at any
 // depth, and these.
-const LINKED_PAGES = ['CONTRIBUTING.md', 'STATUS.md', ...['bin', 'config', 'corpus', 'results', 'scripts', 'src'].map((dir) => `${dir}/README.md`)];
+const LINKED_PAGES = ['ADOPTERS.md', 'CONTRIBUTING.md', 'STATUS.md', ...['bin', 'config', 'corpus', 'results', 'scripts', 'src'].map((dir) => `${dir}/README.md`)];
 
 // The dead links a page is known to hold, each as { page, target, reason }
 // with the target as the page writes it and a one-line reason. An entry names

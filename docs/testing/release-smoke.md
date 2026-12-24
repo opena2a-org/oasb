@@ -577,6 +577,14 @@ README's test counts do not include them.
   reads, when `runBenchmark` scans or counts a malicious sample without an
   attack category, or when the corpus example in `docs/pinned-benchmark.md`
   does not print `192/270` and the published recall.
+- `scripts/adopters.test.mjs`: `ADOPTERS.md`, the list of projects that use
+  the benchmark. Fails when the page is absent; when it does not say what a
+  listing is, or that a listing is not an endorsement, a certification or a
+  confirmation of a figure; when an entry, or the form the page gives, lacks
+  the name, link, license, use or date added; when a list with no entry does
+  not read "No entries yet."; when `README.md` or `docs/README.md` does not
+  link to the page exactly once; or when `CONTRIBUTING.md` does not link to
+  it. It does not open the link of an entry or judge what an entry says.
 
 ## The README checks on every pull request
 

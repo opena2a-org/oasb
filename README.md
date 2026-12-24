@@ -156,6 +156,7 @@ Each scenario that simulates an adversary maps to a [MITRE ATLAS](https://atlas.
 - [MITRE ATLAS](docs/mitre-atlas-mapping.md) and [OWASP Agentic](docs/owasp-agentic-mapping.md) mappings, and the [known detection gaps](docs/known-gaps.md) of the reference adapter.
 - [Updates](docs/updates.md), [CHANGELOG.md](CHANGELOG.md), [STATUS.md](STATUS.md) and a [recording of a run](https://github.com/opena2a-org/oasb/blob/main/docs/oasb-demo.gif).
 - [Contributing](CONTRIBUTING.md): co-authors, a second implementation, new attack scenarios and adopters, before OASB goes to an external standards body.
+- [Adopters](ADOPTERS.md): projects that use the benchmark, what a listing means and how to ask for one.
 
 ## License
 
