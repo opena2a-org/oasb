@@ -540,15 +540,29 @@ README's test counts do not include them.
   JavaScript or TypeScript file in `scripts/` or `bin/`, other than a test
   file and `scripts/is-main.mjs`, names `process.argv[1]`; or when the
   files there that import `isMain` are not those six.
-- `scripts/workflow-action-pins.test.mjs`: the actions
-  `.github/workflows/security.yml` uses. Fails when a `uses:` line outside a
-  comment is not `<owner>/<repo>@<40-digit commit SHA> # v<version>`, so
-  when an action is used at a tag such as `@v4`, at a branch such as
-  `@master`, at a short SHA or at no ref, or when its version comment is
-  missing. Its last test makes each of those changes to a copy of the
-  workflow and fails when the first test passes on the copy. It does not
-  check that a SHA is the commit of the release its comment names: that
-  needs the action's repository, and the test runs offline.
+- `scripts/workflow-action-pins.test.mjs`: the actions that
+  `security.yml`, `ci.yml` and `release.yml` in `.github/workflows/` use.
+  Fails when a `uses:` line outside a comment is not
+  `<owner>/<repo>@<40-digit commit SHA> # v<version>`, so when an action is
+  used at a tag such as `@v4`, at a branch such as `@master`, at a short SHA
+  or at no ref, or when its version comment is missing. Its last test makes
+  each of those changes to each `uses:` line in turn, in a copy of the
+  workflow, and fails when the test of that workflow passes on the copy. It
+  does not read the other workflows, and it does not check that a SHA is the
+  commit of the release its comment names: that needs the action's
+  repository, and the test runs offline.
+- `scripts/ci-workflow.test.mjs`: the checkout and the required job of
+  `.github/workflows/ci.yml`. Fails when the `test` job does not have
+  exactly one `actions/checkout` step, when that step does not set
+  `fetch-depth: 0`, or when any other step sets `fetch-depth`: in a shallow
+  checkout, `src/benchmark/pinned/runs-of-record.test.ts` does not check
+  that the commit of each run of record is an ancestor of HEAD. Also fails
+  when no job, or more than one, is named "Build & Test", or when that job
+  does not need `test`, does not have `if: always()`, or does not fail for
+  each result of `test` other than success. It runs the script of that job
+  with bash for each result. Its last test undoes each of those in a copy
+  of the workflow and fails when the test of it passes on the copy. It does
+  not check which legs the matrix has or what they run.
 - `scripts/unlabelled-benign.test.mjs`: the unlabelled benign set
   (`src/benchmark/unlabelled-benign.ts`), the 270 categorized malicious
   fixtures and the 177 benign samples no scanner labeled, and the scores
