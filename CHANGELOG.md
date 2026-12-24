@@ -3827,6 +3827,33 @@ table row or a scenario file's header; or other, which says what it changes.
   `</script>` from ending it. Each of the other start tags above gives the
   same exits. A `>` inside a quoted value is still part of the value.
 
+## A tier needs one result per scored sample - 2026-12-24
+
+`benchmark.scoreSubmission` gives the `disqualified` tier unless the
+submission holds exactly one well-formed result per scored sample. Before
+this change no code returned `disqualified`.
+
+- The entry has a new field, `submissionCheck`: whether the submission is
+  complete, the number of scored samples, and the count and first twenty
+  sample ids of the missing, duplicate, malformed and unknown results.
+- Missing, duplicate and malformed results disqualify. A result is malformed
+  when it is not an object, has no string `sampleId`, or has a verdict other
+  than `malicious`, `benign` or `unknown`. A result for an id the dataset does
+  not hold is reported as unknown and leaves the tier as it is.
+- The metrics are computed as before, for an incomplete submission too.
+  `results` that are absent or not a list, and entries that are not objects,
+  are reported in `submissionCheck` and do not throw.
+- Cohen's kappa is computed against a complete baseline only. Against one that
+  is not complete it is 0, as without a baseline, and
+  `submissionCheck.baselineComplete` is false.
+- `determineTier` is unchanged: it reads metrics alone and never returns
+  `disqualified`.
+- The Tier column of `formatComparisonTable` is wide enough for the name.
+
+No published figure changes. Each scanner in the pinned runs of record of
+2026-10-10 (`results/2026-10-10-2a89ce5d/` and `results/2026-10-10-d8306ef8/`)
+has exactly one prediction per scored sample.
+
 ## Submissions are scored on the categorized set - 2026-12-23
 
 `benchmark.scoreSubmission` counted every malicious sample it was passed. On

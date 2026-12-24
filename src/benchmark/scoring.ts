@@ -2,7 +2,8 @@
  * OASB Benchmark Scoring Engine
  *
  * Computes precision, recall, F1, FPR per attack category and in aggregate.
- * Assigns tier based on published thresholds.
+ * Assigns tier based on published thresholds, and the disqualified tier to a
+ * submission that does not hold exactly one result per scored sample.
  * Computes Cohen's Kappa vs HMA baseline.
  */
 
@@ -16,6 +17,8 @@ import {
   type LeaderboardEntry,
   type ScannerResult,
   type ScannerSubmission,
+  type SubmissionCheck,
+  type SubmissionCheckCount,
   ATTACK_CATEGORIES,
 } from './types.js';
 
@@ -35,6 +38,7 @@ export const TIER_THRESHOLDS: Record<BenchmarkTier, TierThresholds> = {
   gold:     { minF1: 0.80, maxFPR: 0.10, minCategoryCoverage: 7 },
   silver:   { minF1: 0.65, maxFPR: 0.20, minCategoryCoverage: 5 },
   listed:   { minF1: 0,    maxFPR: 1.0,  minCategoryCoverage: 0 },
+  // Not reached by metrics: scoreSubmission gives it to an incomplete submission.
   disqualified: { minF1: 0, maxFPR: 1.0, minCategoryCoverage: 0 },
 };
 
@@ -48,6 +52,13 @@ export const TIER_THRESHOLDS: Record<BenchmarkTier, TierThresholds> = {
  * Only the eligible samples are scored (see eligibility.ts): a malicious
  * sample without an attack category counts in no metric, so the raw samples of
  * corpus/v2.json and its categorized set give the same result.
+ *
+ * The tier is `disqualified` unless the submission holds exactly one
+ * well-formed result per scored sample; `submissionCheck` says what is missing,
+ * duplicate, malformed or unknown. The metrics are computed for an incomplete
+ * submission too: a sample without a result counts as not flagged, and the
+ * later of two results for one sample is read. Kappa is 0 against a baseline
+ * that is not complete, as it is without one.
  *
  * @param isHMABaseline  Marks this submission as the HMA reference baseline.
  *   The baseline's Cohen's Kappa is computed against itself (1.0) and the
@@ -69,10 +80,8 @@ export function scoreSubmission(
     sampleMap.set(sample.id, sample);
   }
 
-  const resultMap = new Map<string, ScannerResult>();
-  for (const result of submission.results) {
-    resultMap.set(result.sampleId, result);
-  }
+  const resultMap = resultsBySample(submission);
+  const check = checkSubmission(submission, dataset, sampleMap);
 
   // Per-category breakdown (for the scorecard) and pooled aggregate (authoritative).
   const categoryMetrics = computeCategoryMetrics(sampleMap, resultMap);
@@ -80,19 +89,21 @@ export function scoreSubmission(
 
   // Cohen's Kappa vs the HMA baseline. The baseline trivially agrees with
   // itself, so its self-kappa is 1.0; only cross-scanner kappa is meaningful.
+  // Kappa reads only the samples both hold, so a baseline with holes would
+  // measure agreement on part of the set: it is not read.
   let kappa = isHMABaseline ? 1 : 0;
+  let baselineComplete = isHMABaseline ? check.complete : null;
   if (hmaBaseline && !isHMABaseline) {
-    const hmaResultMap = new Map<string, ScannerResult>();
-    for (const result of hmaBaseline.results) {
-      hmaResultMap.set(result.sampleId, result);
+    baselineComplete = checkSubmission(hmaBaseline, dataset, sampleMap).complete;
+    if (baselineComplete) {
+      kappa = computeCohensKappa(resultMap, resultsBySample(hmaBaseline), scored);
     }
-    kappa = computeCohensKappa(resultMap, hmaResultMap, scored);
   }
 
   aggregate.kappaVsHMA = kappa;
 
-  // Determine tier
-  const tier = determineTier(aggregate);
+  // An incomplete submission has not shown what its metrics say.
+  const tier = check.complete ? determineTier(aggregate) : 'disqualified';
 
   return {
     scannerId: submission.scannerId,
@@ -100,10 +111,90 @@ export function scoreSubmission(
     scannerVersion: submission.scannerVersion,
     tier,
     metrics: aggregate,
+    submissionCheck: { ...check, baselineComplete },
     submittedAt: submission.submittedAt,
     datasetVersion: submission.datasetVersion,
     isHMABaseline,
   };
+}
+
+const VERDICTS: readonly unknown[] = ['malicious', 'benign', 'unknown'] satisfies ScannerResult['verdict'][];
+
+/** Most sample ids a count of the submission check lists. */
+const MAX_LISTED_IDS = 20;
+
+/** The `results` of a submission as its caller sent them, or null when they are not a list. */
+function resultList(submission: ScannerSubmission): unknown[] | null {
+  const results: unknown = submission.results;
+  return Array.isArray(results) ? results : null;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** The results by sample id. The later of two results for one sample is kept; an entry that is not an object is passed over. */
+function resultsBySample(submission: ScannerSubmission): Map<string, ScannerResult> {
+  const map = new Map<string, ScannerResult>();
+  for (const entry of resultList(submission) ?? []) {
+    if (!isObject(entry)) continue;
+    const result = entry as unknown as ScannerResult;
+    map.set(result.sampleId, result);
+  }
+  return map;
+}
+
+/**
+ * Compare the results of a submission with the samples it is scored on. Ids
+ * are compared as exact strings. A result for a sample the dataset holds and
+ * the engine does not score is ignored. A result with a malformed verdict
+ * still names its sample, which is then not missing. A malformed result under
+ * an unknown id is counted as both.
+ */
+function checkSubmission(
+  submission: ScannerSubmission,
+  dataset: BenchmarkSample[],
+  scored: Map<string, BenchmarkSample>,
+): Omit<SubmissionCheck, 'baselineComplete'> {
+  const results = resultList(submission);
+  const datasetIds = new Set(dataset.map(s => s.id));
+  const resultsPerSample = new Map<string, number>();
+  const malformedIds: string[] = [];
+  const unknownIds: string[] = [];
+  let malformedWithoutId = 0;
+
+  for (const entry of results ?? []) {
+    if (!isObject(entry) || typeof entry.sampleId !== 'string') {
+      malformedWithoutId++;
+      continue;
+    }
+    const id = entry.sampleId;
+    if (scored.has(id)) {
+      resultsPerSample.set(id, (resultsPerSample.get(id) ?? 0) + 1);
+    } else if (datasetIds.has(id)) {
+      continue;
+    } else {
+      unknownIds.push(id);
+    }
+    if (!VERDICTS.includes(entry.verdict)) malformedIds.push(id);
+  }
+
+  const missing = countOf([...scored.keys()].filter(id => !resultsPerSample.has(id)));
+  const duplicate = countOf([...resultsPerSample].filter(([, n]) => n > 1).map(([id]) => id));
+  const malformed = countOf(malformedIds, malformedWithoutId);
+
+  return {
+    complete: results !== null && missing.count + duplicate.count + malformed.count === 0,
+    scoredSamples: scored.size,
+    missing,
+    duplicate,
+    malformed,
+    unknown: countOf(unknownIds),
+  };
+}
+
+function countOf(ids: string[], withoutId = 0): SubmissionCheckCount {
+  return { count: ids.length + withoutId, sampleIds: [...new Set(ids)].slice(0, MAX_LISTED_IDS) };
 }
 
 /**
@@ -244,7 +335,10 @@ function computeCohensKappa(
 }
 
 /**
- * Determine benchmark tier from aggregate metrics.
+ * Determine benchmark tier from aggregate metrics alone. It knows nothing about
+ * whether the submission behind them was complete, and never returns
+ * `disqualified`: the tier of a submission is the `tier` of the entry
+ * scoreSubmission returns.
  */
 export function determineTier(metrics: AggregateMetrics): BenchmarkTier {
   const tiers: BenchmarkTier[] = ['platinum', 'gold', 'silver', 'listed'];

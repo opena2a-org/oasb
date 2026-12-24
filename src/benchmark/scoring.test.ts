@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { scoreSubmission, determineTier } from './scoring';
 import { assessComplianceLevel } from './controls';
+import { scoreUnlabelledBenign, type RecordedPrediction } from './unlabelled-benign';
+import { ATTACK_CATEGORIES } from './types';
 import type {
   BenchmarkSample,
+  ScannerResult,
   ScannerSubmission,
   AggregateMetrics,
 } from './types';
@@ -235,8 +238,193 @@ describe('Benchmark Scoring Engine', () => {
     };
 
     const entry = scoreSubmission(submission, dataset);
-    expect(entry).toBeTruthy();
+    expect(entry.tier).toBe('disqualified');
     expect(entry.metrics.categoryCoverage).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('Submission check', () => {
+  const attacks = ATTACK_CATEGORIES.map((category, i) => malicious(`m${i + 1}`, category));
+  const harmless = Array.from({ length: 10 }, (_, i) => benign(`b${i + 1}`));
+  const dataset = [...attacks, ...harmless];
+  const flagged: ScannerResult[] = attacks.map(s => ({ sampleId: s.id, verdict: 'malicious' }));
+  const cleared: ScannerResult[] = harmless.map(s => ({ sampleId: s.id, verdict: 'benign' }));
+  const all = [...flagged, ...cleared];
+  const none = { count: 0, sampleIds: [] };
+
+  // `results` is typed unknown: some of these are not what the type allows.
+  const submit = (results: unknown): ScannerSubmission => ({
+    scannerId: 'scanner',
+    scannerName: 'Scanner',
+    scannerVersion: '1.0',
+    submittedAt: '2026-01-01T00:00:00.000Z',
+    datasetVersion: 'v1.0',
+    results: results as ScannerResult[],
+  });
+  const without = (id: string) => all.filter(r => r.sampleId !== id);
+
+  it('disqualifies a submission without a result for any benign sample, and names them', () => {
+    const entry = scoreSubmission(submit(flagged), dataset);
+    expect(entry.tier).toBe('disqualified');
+    expect(entry.submissionCheck).toEqual({
+      complete: false,
+      scoredSamples: 19,
+      missing: { count: 10, sampleIds: harmless.map(s => s.id) },
+      duplicate: none,
+      malformed: none,
+      unknown: none,
+      baselineComplete: null,
+    });
+    // The metrics are those the results give.
+    expect(entry.metrics).toMatchObject({ precision: 1, recall: 1, fpr: 0, categoryCoverage: 9 });
+  });
+
+  it('gives a complete submission the tier its metrics reach', () => {
+    const entry = scoreSubmission(submit(all), dataset);
+    expect(entry.tier).toBe('gold');
+    expect(entry.submissionCheck).toEqual({
+      complete: true, scoredSamples: 19, missing: none, duplicate: none, malformed: none, unknown: none, baselineComplete: null,
+    });
+  });
+
+  it.each(['m1', 'b1'])('disqualifies a submission with one sample missing (%s)', (id) => {
+    const entry = scoreSubmission(submit(without(id)), dataset);
+    expect(entry.tier).toBe('disqualified');
+    expect(entry.submissionCheck.missing).toEqual({ count: 1, sampleIds: [id] });
+  });
+
+  it('disqualifies a duplicate result, whatever its verdict, and reads the later one', () => {
+    const same = scoreSubmission(submit([...all, { sampleId: 'b1', verdict: 'benign' }]), dataset);
+    const other = scoreSubmission(submit([...all, { sampleId: 'b1', verdict: 'malicious' }]), dataset);
+    const otherFirst = scoreSubmission(submit([{ sampleId: 'b1', verdict: 'malicious' }, ...all]), dataset);
+    for (const entry of [same, other, otherFirst]) {
+      expect(entry.tier).toBe('disqualified');
+      expect(entry.submissionCheck).toMatchObject({ complete: false, missing: none, duplicate: { count: 1, sampleIds: ['b1'] } });
+    }
+    expect([same, other, otherFirst].map(e => e.metrics.fpr)).toEqual([0, 0.1, 0]);
+  });
+
+  it('reports an unknown id and leaves the tier as it is without it', () => {
+    const entry = scoreSubmission(submit([...all, { sampleId: 'other', verdict: 'malicious' }]), dataset);
+    expect(entry.tier).toBe('gold');
+    expect(entry.submissionCheck).toMatchObject({ complete: true, unknown: { count: 1, sampleIds: ['other'] } });
+    expect(entry.metrics).toEqual(scoreSubmission(submit(all), dataset).metrics);
+  });
+
+  it('ignores results for a sample the dataset holds and the engine does not score', () => {
+    const uncategorized: BenchmarkSample = { ...malicious('x1', ''), category: undefined };
+    const result = { sampleId: 'x1', verdict: 'malicious' };
+    const plain = scoreSubmission(submit(all), dataset);
+    // With a result, with none, with two, and with one of another word.
+    for (const extra of [[result], [], [result, result], [{ sampleId: 'x1', verdict: 'bad' }]]) {
+      expect(scoreSubmission(submit([...all, ...extra]), [...dataset, uncategorized])).toEqual(plain);
+    }
+  });
+
+  it.each([['absent', undefined], ['null', null], ['a string', 'm1'], ['an object', { m1: 'malicious' }]])(
+    'disqualifies a submission whose results are %s, with every scored sample missing',
+    (_name, results) => {
+      const entry = scoreSubmission(submit(results), dataset);
+      expect(entry.tier).toBe('disqualified');
+      expect(entry.submissionCheck).toMatchObject({ complete: false, malformed: none, unknown: none });
+      expect(entry.submissionCheck.missing).toEqual({ count: 19, sampleIds: dataset.map(s => s.id) });
+      expect(entry.metrics.recall).toBe(0);
+      // Not a list is never complete, also where no sample is scored.
+      expect(scoreSubmission(submit(results), []).tier).toBe('disqualified');
+    },
+  );
+
+  it('counts malformed results, and lists the ids of those that have one', () => {
+    const check = (results: unknown[], extra: Partial<ReturnType<typeof scoreSubmission>['submissionCheck']>) => {
+      const entry = scoreSubmission(submit(results), dataset);
+      expect(entry.tier).toBe('disqualified');
+      expect(entry.submissionCheck).toMatchObject({ complete: false, missing: none, duplicate: none, unknown: none, ...extra });
+    };
+    for (const bad of [null, undefined, 'm1', { verdict: 'benign' }, { sampleId: 1, verdict: 'benign' }]) {
+      check([...all, bad], { malformed: { count: 1, sampleIds: [] } });
+    }
+    // A verdict of another word, or none: the result still names its sample, which is not missing.
+    for (const bad of [{ sampleId: 'b1', verdict: 'clean' }, { sampleId: 'b1' }]) {
+      check([...without('b1'), bad], { malformed: { count: 1, sampleIds: ['b1'] } });
+    }
+    // Under an unknown id it is both.
+    check([...all, { sampleId: 'other', verdict: 'clean' }], {
+      malformed: { count: 1, sampleIds: ['other'] },
+      unknown: { count: 1, sampleIds: ['other'] },
+    });
+  });
+
+  it('lists at most twenty distinct ids for a count', () => {
+    const many = Array.from({ length: 25 }, (_, i) => benign(`n${i + 1}`));
+    const extra = ['u1', 'u1', 'u2'].map(sampleId => ({ sampleId, verdict: 'benign' }));
+    const { missing, unknown } = scoreSubmission(submit(extra), many).submissionCheck;
+    expect(missing).toEqual({ count: 25, sampleIds: many.slice(0, 20).map(s => s.id) });
+    expect(unknown).toEqual({ count: 3, sampleIds: ['u1', 'u2'] });
+  });
+
+  it('is complete with no scored sample, with or without results', () => {
+    const empty = scoreSubmission(submit([]), []);
+    expect(empty.tier).toBe('listed');
+    expect(empty.submissionCheck).toMatchObject({ complete: true, scoredSamples: 0 });
+
+    const some = scoreSubmission(submit(flagged.slice(0, 2)), []);
+    expect(some.tier).toBe('listed');
+    expect(some.submissionCheck).toMatchObject({
+      complete: true, missing: none, duplicate: none, malformed: none, unknown: { count: 2, sampleIds: ['m1', 'm2'] },
+    });
+  });
+
+  it.each(['B1', ' b1', 'b1 '])('compares ids as exact strings (%j is not b1)', (id) => {
+    const entry = scoreSubmission(submit([...without('b1'), { sampleId: id, verdict: 'benign' }]), dataset);
+    expect(entry.tier).toBe('disqualified');
+    expect(entry.submissionCheck).toMatchObject({
+      missing: { count: 1, sampleIds: ['b1'] },
+      unknown: { count: 1, sampleIds: [id] },
+    });
+  });
+
+  it('takes an unknown verdict as a result, which counts as not flagged', () => {
+    const results = [...flagged, ...cleared.map(r => ({ ...r, verdict: 'unknown' }))];
+    const entry = scoreSubmission(submit(results), dataset);
+    expect(entry.submissionCheck.complete).toBe(true);
+    expect(entry.metrics.fpr).toBe(0);
+    expect(entry.tier).toBe('gold');
+  });
+
+  it('computes kappa against a complete baseline only', () => {
+    const whole = scoreSubmission(submit(all), dataset, submit(all));
+    expect(whole.tier).toBe('platinum');
+    expect(whole.metrics.kappaVsHMA).toBe(1);
+    expect(whole.submissionCheck.baselineComplete).toBe(true);
+
+    for (const results of [without('b1'), [...all, all[0]], [...all, null], undefined]) {
+      const entry = scoreSubmission(submit(all), dataset, submit(results));
+      expect(entry.metrics.kappaVsHMA).toBe(0);
+      expect(entry.tier).toBe('gold');
+      expect(entry.submissionCheck).toMatchObject({ complete: true, baselineComplete: false });
+    }
+  });
+
+  it('disqualifies the baseline itself when a result is missing', () => {
+    const baseline = submit(without('b1'));
+    const entry = scoreSubmission(baseline, dataset, baseline, true);
+    expect(entry.tier).toBe('disqualified');
+    expect(entry.submissionCheck).toMatchObject({ complete: false, baselineComplete: false });
+    const whole = scoreSubmission(submit(all), dataset, submit(all), true);
+    expect(whole.tier).toBe('platinum');
+    expect(whole.submissionCheck.baselineComplete).toBe(true);
+  });
+
+  it('disqualifies on the unlabelled benign set only the scanner with a prediction missing', () => {
+    const predictions: RecordedPrediction[] = ['base', 'second', 'third'].flatMap(adapterId =>
+      all.map(r => ({ adapterId, sampleId: r.sampleId, verdict: r.verdict })));
+    const before = scoreUnlabelledBenign(dataset, predictions, 'base');
+    expect(before.map(s => s.tier)).toEqual(['platinum', 'platinum', 'platinum']);
+
+    const after = scoreUnlabelledBenign(
+      dataset, predictions.filter(p => !(p.adapterId === 'second' && p.sampleId === 'b1')), 'base');
+    expect(after.map(s => s.tier)).toEqual(['platinum', 'disqualified', 'platinum']);
+    expect([after[0], after[2]]).toEqual([before[0], before[2]]);
   });
 });
 

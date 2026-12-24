@@ -90,7 +90,7 @@ export interface AggregateMetrics {
   categoryMetrics: CategoryMetrics[];
 }
 
-/** Leaderboard tier based on aggregate metrics */
+/** Leaderboard tier: from the aggregate metrics, or `disqualified` for an incomplete submission */
 export type BenchmarkTier = 'platinum' | 'gold' | 'silver' | 'listed' | 'disqualified';
 
 /** Scanner submission result */
@@ -112,13 +112,46 @@ export interface ScannerResult {
   scanTimeMs?: number;
 }
 
+/** One count of a submission check, and the samples it names */
+export interface SubmissionCheckCount {
+  count: number;
+  /**
+   * The distinct sample ids counted, at most the first twenty. A malformed
+   * result without a string `sampleId` is counted and has no id to list.
+   */
+  sampleIds: string[];
+}
+
+/** How the results of a submission compare with the samples it is scored on */
+export interface SubmissionCheck {
+  /** `results` is a list with nothing missing, duplicate or malformed. */
+  complete: boolean;
+  /** Samples the engine scores (see eligibility.ts). */
+  scoredSamples: number;
+  /** Scored samples with no result. */
+  missing: SubmissionCheckCount;
+  /** Scored samples more than one result names, the same verdict or not. */
+  duplicate: SubmissionCheckCount;
+  /** Results that are not an object, have no string `sampleId`, or have a verdict that is not one of the three. */
+  malformed: SubmissionCheckCount;
+  /** Results whose `sampleId` names no sample of the dataset. They do not make a submission incomplete. */
+  unknown: SubmissionCheckCount;
+  /**
+   * Whether the kappa baseline is complete by the same check; null when none
+   * was given. Kappa is not computed from an incomplete baseline.
+   */
+  baselineComplete: boolean | null;
+}
+
 /** Leaderboard entry for a scored scanner */
 export interface LeaderboardEntry {
   scannerId: string;
   scannerName: string;
   scannerVersion: string;
+  /** `disqualified` when `submissionCheck.complete` is false, whatever the metrics. */
   tier: BenchmarkTier;
   metrics: AggregateMetrics;
+  submissionCheck: SubmissionCheck;
   submittedAt: string;
   datasetVersion: string;
   isHMABaseline: boolean;

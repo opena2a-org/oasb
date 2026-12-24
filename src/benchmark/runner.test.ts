@@ -6,6 +6,7 @@ import {
   runBenchmark,
   formatComparisonTable,
   type BenchmarkRunResult,
+  type ScannerAdapter,
 } from './runner';
 import type { BenchmarkSample } from './types';
 
@@ -101,6 +102,25 @@ describe('Benchmark Runner', () => {
     expect(table).toContain('HackMyAgent');
     expect(table).toContain('Recall');
     expect(table).toContain('Tier');
+  });
+
+  it('disqualifies an adapter that returns a result under another id than it was given', async () => {
+    const adapter = (id: string, renamed?: string): ScannerAdapter => ({
+      id, name: id, version: '1.0',
+      scan: async (_content, sampleId) => ({ sampleId: sampleId === renamed ? 'other' : sampleId, verdict: 'benign' }),
+    });
+    const result = await runBenchmark(testDataset, [adapter('exact'), adapter('renames', 'ben-001')]);
+
+    expect(result.scannerResults.get('exact')!.tier).toBe('listed');
+    const entry = result.scannerResults.get('renames')!;
+    expect(entry.tier).toBe('disqualified');
+    expect(entry.submissionCheck.missing).toEqual({ count: 1, sampleIds: ['ben-001'] });
+    expect(entry.submissionCheck.unknown).toEqual({ count: 1, sampleIds: ['other'] });
+
+    // The longest tier name fits its column, so the separators stay aligned.
+    const lines = formatComparisonTable(result).split('\n').filter(l => /^(Scanner|exact|renames) /.test(l));
+    expect(lines).toHaveLength(3);
+    expect(new Set(lines.map(l => l.indexOf('|', l.indexOf('|') + 1))).size).toBe(1);
   });
 
   it('prints recall, withdraws precision/F1/FPR/flag rate, and aligns the % column', () => {
