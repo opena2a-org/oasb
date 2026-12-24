@@ -15,15 +15,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Matches ci.yml — src imports from arp-guard (devDep) but the test
-      # suite expects a sibling ../arp checkout to build against.
-      - name: Clone ARP dependency
-        env:
-          GH_TOKEN: ${{ secrets.ARP_CLONE_TOKEN }}
-        run: |
-          git clone https://x-access-token:${GH_TOKEN}@github.com/opena2a-org/agent-runtime-protection.git ../arp
-          cd ../arp && npm install && npm run build
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
