@@ -131,36 +131,58 @@ with `npx tsx`, through the `tsx` devDependency.
 - Reads and writes: nothing.
 - Run by: `check-readme.mjs`. `check-readme.test.mjs` tests it.
 
-## Check of the vendored catalogue
+## Checks against the pinned scanner release
 
 ### `check-vendor.mjs`
 
-- What it does: checks that `bin/oasb-1-checklist.json`, the controls that
-  `npx @opena2a/oasb checklist` prints, is the projection of the OASB-1
-  catalogue in the hackmyagent release that `VENDOR.json` pins. It packs that
-  release from the npm registry, or reads the tarball `--tarball` names, and
-  refuses a tarball whose sha512 is not the pinned integrity. It reads the
-  catalogue module as data, without running it, takes each control's question
-  from `docs/oasb-1-checklist.md`, and compares the projection with the
-  committed file byte for byte. It also fails when the page asks no question
-  of a control or names another release of hackmyagent. From the same
-  tarball it reads, again as data, the ids of the release's checks and
-  families (the keys and values of `TAXONOMY_MAP` in
-  `dist/hardening/taxonomy.js`) and of its attack payloads (the `id` of each
-  entry of a module of `dist/attack/payloads/`, written with the prefix
-  `ATK-`), and compares them byte for byte with `src/benchmark/hma-ids.json`.
+- What it does: checks that `src/benchmark/hma-ids.json` holds the ids of the
+  hackmyagent release that `VENDOR.json` pins. It packs that release from the
+  npm registry, or reads the tarball `--tarball` names, and refuses a tarball
+  whose sha512 is not the pinned integrity. From the tarball it reads, as
+  data and without running it, the ids of the release's checks and families
+  (the keys and values of `TAXONOMY_MAP` in `dist/hardening/taxonomy.js`) and
+  of its attack payloads (the `id` of each entry of a module of
+  `dist/attack/payloads/`, written with the prefix `ATK-`), and compares them
+  byte for byte with the file. It does not read or write
+  `bin/oasb-1-checklist.json`, the benchmark's list of the OASB-1 controls.
 - How it is run: `npm run check:vendor`, or
   `node scripts/check-vendor.mjs [--write] [--tarball <file>] [path/to/repo]`.
-- Reads: `VENDOR.json`, the hackmyagent tarball, `docs/oasb-1-checklist.md`,
-  `bin/oasb-1-checklist.json` and `src/benchmark/hma-ids.json`.
-- Writes: with `--write`, the projection to `bin/oasb-1-checklist.json` and
-  the ids to `src/benchmark/hma-ids.json`, in place of the comparisons. It
-  packs the tarball into a temporary directory and removes it.
+- Reads: `VENDOR.json`, the hackmyagent tarball and
+  `src/benchmark/hma-ids.json`.
+- Writes: with `--write`, the ids to `src/benchmark/hma-ids.json`, in place
+  of the comparison. It packs the tarball into a temporary directory and
+  removes it.
 - Run by: the test suite. `check-vendor.test.mjs` runs it with `--tarball` on
   the pinned release, which it packs from the npm registry, on copies of the
   repository's files. A person runs `--write` after changing the pin in
   `VENDOR.json`. `benchmark-references.test.mjs` holds the references of
   `src/benchmark/controls.ts` to the id file.
+
+### `control-drift.mjs`
+
+- What it does: reports where a scanner's copy of the list of OASB-1 controls
+  differs from the benchmark's list, `bin/oasb-1-checklist.json`. The copy it
+  reads is the OASB-1 catalogue of the hackmyagent release that `VENDOR.json`
+  pins, read as data from the release's tarball with the functions of
+  `check-vendor.mjs`. It compares the standard, its title and version, the
+  controls each has and their order, and each control's name, level,
+  category, requirement, steps, verification and mapped checks. It prints
+  each difference on a line that starts with `DRIFT` and names the release,
+  then the number of differences; without one it prints `No drift`. It is
+  not part of grading: a difference is drift of the scanner, and changes
+  neither the benchmark's file nor a score.
+- How it is run: `npm run check:drift`, or
+  `node scripts/control-drift.mjs [--tarball <file>] [path/to/repo]`. It
+  exits 0 when the comparison was made, with or without drift, and 1 when
+  the release or the benchmark's file could not be read.
+- Reads: `VENDOR.json`, the hackmyagent tarball and
+  `bin/oasb-1-checklist.json`.
+- Writes: nothing. It packs the tarball into a temporary directory and
+  removes it.
+- Run by: a person. No test, build or scoring script runs it on the
+  repository's files to decide a result. `control-list.test.mjs` runs it on
+  the pinned release, which it packs from the npm registry, and on copies of
+  the list with changes planted in them.
 
 ## Release smoke
 
@@ -559,8 +581,8 @@ written for, beyond those headers.
   another file imports it.
 - How it is run: it has no command. `bait-edition.mjs`,
   `check-documented-commands.mjs`, `check-maturity-page.mjs`,
-  `check-owasp-mapping.mjs`, `check-test-counts.mjs` and `check-vendor.mjs`
-  import it.
+  `check-owasp-mapping.mjs`, `check-test-counts.mjs`, `check-vendor.mjs` and
+  `control-drift.mjs` import it.
 - Reads and writes: nothing.
 - Run by: the scripts that import it. `is-main.test.mjs` starts each of them
   in the ways the header lists.

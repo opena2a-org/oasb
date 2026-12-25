@@ -23,6 +23,7 @@ const SCRIPTS = [
   'check-owasp-mapping.mjs',
   'check-test-counts.mjs',
   'check-vendor.mjs',
+  'control-drift.mjs',
 ];
 
 // A temporary directory that holds a symbolic link to the repository and one
