@@ -35,7 +35,8 @@ give it beside the 2026-06-05 figures; everything else in this document is the 2
 > recorded in `results/2026-10-10-2a89ce5d/corpus-predictions.jsonl`; nothing was rescanned.
 > `npx tsx scripts/score-unlabelled-benign.ts` prints the table below from those files. Flag rate is
 > the share of the 447 samples flagged malicious, as the development runner defines it; the tier
-> is `determineTier` with the published thresholds, and the full pipeline is the kappa baseline.
+> is `determineTier` with the published thresholds, read on these labelled samples alone. The full
+> pipeline is the kappa baseline; kappa is reported and decides no tier.
 >
 > Read these with their denominator: 177 benign fixtures, all written by us, are a small sample,
 > and one false positive moves FPR by 0.6 points. They are not comparable to another scanner's

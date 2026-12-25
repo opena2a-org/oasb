@@ -604,7 +604,9 @@ README's test counts do not include them.
   or `package.json` lists `schemas` or `reference` in `files`. It plants
   four faults (a list with one value more, a label outside the list, an
   expected F1 off by 0.0001, an expected tier one step off) and fails when
-  one goes unreported, and it fails when the rounding fixture passes on a
+  one goes unreported; it fails when no fixture is platinum under a kappa of
+  0.85 or when none shows a tier refused as not awardable for want of
+  labelled benign samples, and it fails when the rounding fixture passes on a
   copy of the engine that rounds a half to even. It does not run a scanner.
 - `scripts/adopters.test.mjs`: `ADOPTERS.md`, the list of projects that use
   the benchmark. Fails when the page is absent; when it does not say what a

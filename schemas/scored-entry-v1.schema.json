@@ -2,13 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://oasb.ai/schemas/scored-entry-v1.schema.json",
   "title": "OASB scored entry, version 1 of the format",
-  "description": "What the engine returns for one submission (LeaderboardEntry in src/benchmark/types.ts, as scoreSubmission returned it on 2026-12-24). Members this schema does not name are not allowed anywhere in it.",
+  "description": "What the engine returns for one submission (LeaderboardEntry in src/benchmark/types.ts, as scoreSubmission returned it on 2026-12-25). Members this schema does not name are not allowed anywhere in it.",
   "type": "object",
   "required": [
     "scannerId",
     "scannerName",
     "scannerVersion",
     "tier",
+    "tiersNotAwardable",
     "metrics",
     "submissionCheck",
     "submittedAt",
@@ -37,7 +38,38 @@
         "listed",
         "disqualified"
       ],
-      "description": "The tier. It is disqualified when submissionCheck.complete is false, whatever the metrics. Otherwise it is the first of platinum, gold, silver and listed whose gates the metrics pass: F1 at least 0.90, 0.80, 0.65 and 0; false-positive rate at most 0.05, 0.10, 0.20 and 1; category coverage at least 9, 7, 5 and 0; and, for platinum only, kappa at least 0.85. The gates read the rounded figures."
+      "description": "The tier. It is disqualified when submissionCheck.complete is false, whatever the metrics. Otherwise it is the first of platinum, gold, silver and listed that is awardable on the scored set and whose gates the metrics pass: F1 at least 0.90, 0.80, 0.65 and 0; false-positive rate at most 0.05, 0.10, 0.20 and 1; category coverage at least 9, 7, 5 and 0. Platinum, gold and silver are awardable only when no scored benign sample was labelled by a scanner (scannerLabelledBenign is 0) and labelledBenign is at least 20, 10 and 5. The gates read the rounded figures. No gate reads kappa or any other comparison with a scanner."
+    },
+    "tiersNotAwardable": {
+      "type": "array",
+      "maxItems": 3,
+      "description": "The tiers the scored set cannot award, best first, whatever the submission holds. Empty when every tier is awardable.",
+      "items": {
+        "type": "object",
+        "description": "One tier that is not awardable, and why. No other member is allowed.",
+        "required": [
+          "tier",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tier": {
+            "enum": [
+              "platinum",
+              "gold",
+              "silver",
+              "listed",
+              "disqualified"
+            ],
+            "description": "The tier: platinum, gold or silver. Listed and disqualified have no false-positive gate and are never named here."
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^not awardable on this corpus: ",
+            "description": "Why: the scored set holds too few labelled benign samples for the false-positive gate of the tier, or holds benign samples a scanner labelled."
+          }
+        }
+      }
     },
     "metrics": {
       "type": "object",
@@ -48,6 +80,8 @@
         "f1",
         "fpr",
         "categoryCoverage",
+        "labelledBenign",
+        "scannerLabelledBenign",
         "kappaVsHMA",
         "categoryMetrics"
       ],
@@ -83,11 +117,21 @@
           "maximum": 9,
           "description": "The number of attack categories that have a malicious sample in the dataset and of which at least one sample was flagged."
         },
+        "labelledBenign": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The scored benign samples whose label no scanner gave: the labelled benign class. The tier rule reads this count."
+        },
+        "scannerLabelledBenign": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The scored benign samples whose label a scanner's verdict gave (metadata.scanVerdict is set). They count in the rates above; no tier with a false-positive gate is awarded while there is one."
+        },
         "kappaVsHMA": {
           "type": "number",
           "minimum": -1,
           "maximum": 1,
-          "description": "Cohen's kappa against the baseline submission, on two classes (flagged or not) over every scored sample both submissions hold a result for, edge cases too. It is 1 for the baseline itself; 0 without a baseline, against an incomplete baseline, or when the two hold no sample in common; 1 when chance agreement is 1. Rounded to four places, a half upward."
+          "description": "Cohen's kappa against the baseline submission, on two classes (flagged or not) over every scored sample both submissions hold a result for, edge cases too. It is 1 for the baseline itself; 0 without a baseline, against an incomplete baseline, or when the two hold no sample in common; 1 when chance agreement is 1. Rounded to four places, a half upward. It is reported only: no tier reads it."
         },
         "categoryMetrics": {
           "type": "array",

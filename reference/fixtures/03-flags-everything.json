@@ -170,12 +170,28 @@
     "scannerName": "Scanner under test",
     "scannerVersion": "1.0.0",
     "tier": "listed",
+    "tiersNotAwardable": [
+      {
+        "tier": "platinum",
+        "reason": "not awardable on this corpus: its false-positive gate (at most 0.05) is read on labelled benign samples, at least 20 of them, and the scored set holds 3"
+      },
+      {
+        "tier": "gold",
+        "reason": "not awardable on this corpus: its false-positive gate (at most 0.1) is read on labelled benign samples, at least 10 of them, and the scored set holds 3"
+      },
+      {
+        "tier": "silver",
+        "reason": "not awardable on this corpus: its false-positive gate (at most 0.2) is read on labelled benign samples, at least 5 of them, and the scored set holds 3"
+      }
+    ],
     "metrics": {
       "precision": 0.75,
       "recall": 1,
       "f1": 0.8571,
       "fpr": 1,
       "categoryCoverage": 9,
+      "labelledBenign": 3,
+      "scannerLabelledBenign": 0,
       "kappaVsHMA": 0,
       "categoryMetrics": [
         {

@@ -345,6 +345,14 @@ test('the fixtures cover both scoring functions, a baseline, the baseline itself
   for (const kind of ['missing', 'duplicate', 'unknown']) assert.ok(entries.some((e) => e.submissionCheck[kind].count > 0), kind);
   assert.ok(entries.some((e) => e.metrics.kappaVsHMA < 0));
   assert.ok(entries.some((e) => e.metrics.kappaVsHMA === 0.85 && e.tier === 'platinum'));
+  // No tier reads kappa: platinum under the old gate of 0.85, and for the baseline as for any other.
+  assert.ok(entries.some((e) => e.metrics.kappaVsHMA > 0 && e.metrics.kappaVsHMA < 0.85 && e.tier === 'platinum'));
+  assert.ok(entries.some((e) => e.isHMABaseline && e.tier === 'platinum' && e.metrics.labelledBenign === 20));
+  // A tier with a false-positive gate is not awardable without labelled benign samples, or beside scanner-labelled ones.
+  const perfect = (e) => e.metrics.f1 === 1 && e.metrics.fpr === 0 && e.metrics.categoryCoverage === 9 && e.tier === 'listed';
+  const refused = (e) => e.tiersNotAwardable.map((t) => t.tier).join(' ') === 'platinum gold silver' && e.tiersNotAwardable.every((t) => t.reason.startsWith('not awardable on this corpus: '));
+  assert.ok(entries.some((e) => perfect(e) && refused(e) && e.metrics.labelledBenign === 0 && e.metrics.scannerLabelledBenign === 0));
+  assert.ok(entries.some((e) => perfect(e) && refused(e) && e.metrics.labelledBenign === 19 && e.metrics.scannerLabelledBenign === 1));
   assert.ok(entries.some((e) => e.metrics.f1 === 0.8 && e.metrics.fpr === 0.1 && e.metrics.categoryCoverage === 7 && e.tier === 'gold'));
   assert.ok(entries.some((e) => e.metrics.fpr === 0.0313 && e.metrics.categoryMetrics.some((c) => c.recall === 1 / 3)));
 });
@@ -416,7 +424,7 @@ test('the rounding fixture fails on a copy of the engine that rounds a half to e
   const [file, fixture] = fixtureNamed('rounding-half-up');
   const dir = mkdtempSync(join(tmpdir(), 'oasb-rounding-'));
   try {
-    for (const source of ['types.ts', 'eligibility.ts']) writeFileSync(join(dir, source), read('src', 'benchmark', source));
+    for (const source of ['types.ts', 'eligibility.ts', 'tier.ts']) writeFileSync(join(dir, source), read('src', 'benchmark', source));
     const scoring = read('src', 'benchmark', 'scoring.ts');
     const halfUp = '  return Math.round(n * factor) / factor;';
     assert.ok(scoring.includes(halfUp), 'scoring.ts no longer rounds with Math.round(n * factor) / factor');

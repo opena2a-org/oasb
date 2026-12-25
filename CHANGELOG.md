@@ -3827,6 +3827,56 @@ table row or a scenario file's header; or other, which says what it changes.
   `</script>` from ending it. Each of the other start tags above gives the
   same exits. A `>` inside a quoted value is still part of the value.
 
+## Every tier is decided from labelled samples alone - 2026-12-25
+
+An audit of 2026-12-25 reported that the top tier of the scanner benchmark
+required agreement with one of the scanners it grades. It did:
+`TIER_THRESHOLDS.platinum` held `minKappa: 0.85`, and `determineTier` gave
+platinum only when `kappaVsHMA`, Cohen's kappa against the HackMyAgent
+baseline, reached it. A scanner that was right where the baseline was wrong
+lost the tier for it, and the baseline passed the gate by being the baseline
+(its kappa against itself is 1).
+
+- No tier reads kappa or any other comparison with a scanner. `minKappa` is
+  removed. `kappaVsHMA` is still computed and reported, as a number no tier
+  reads, and the baseline is held to the same gates as every other
+  submission.
+- The rule is in `src/benchmark/tier.ts`, which imports types only. It reads
+  F1, false-positive rate, category coverage and two new counts of the
+  metrics: `labelledBenign`, the scored benign samples whose label no scanner
+  gave, and `scannerLabelledBenign`, those that carry a scanner's verdict in
+  `metadata.scanVerdict`.
+- A tier with a false-positive gate needs labelled benign samples: platinum
+  at least 20, gold 10, silver 5, which is 1 / the gate. On a set that holds
+  fewer, or that holds a benign sample a scanner labelled, the tier is
+  reported as "not awardable on this corpus" with the reason, in the new
+  `tiersNotAwardable` of the entry, and is not given whatever F1 and coverage
+  are. Before this change a set with no benign sample had a false-positive
+  rate of 0/0, read as 0, and passed every false-positive gate.
+- The rule applies from this change on: package versions after 0.4.1 and
+  entries scored on or after 2026-12-25. `schemas/scored-entry-v1.schema.json`
+  describes the entry as it is returned from that date, with the three new
+  members.
+
+No published tier moves. No record under `results/` states a tier or a kappa.
+The tiers published on the unlabelled benign set (270 malicious fixtures and
+177 benign fixtures no scanner labelled) are silver, silver and listed, the
+same under both rules: none was platinum, and 177 labelled benign samples are
+more than any tier asks for. An entry scored on the whole of `corpus/v2.json`
+is now listed, with the reason that 3,704 of its 3,881 benign samples were
+labelled by a scanner; its tier was not published.
+
+- Reference fixtures: every expected entry gains the three members;
+  `01-perfect-scanner.json` is listed where it was gold (three benign
+  samples); `26-tier-gold-kappa-below-platinum.json` is now
+  `26-tier-platinum-whatever-the-kappa.json`, platinum at a kappa of 0.7805;
+  two new fixtures pin a tier that is not awardable, without benign samples
+  and beside a scanner-labelled one.
+- Tests: `src/benchmark/tier.test.ts` checks each tier on metrics built by
+  hand, and fails when the rule reads a member of the metrics other than
+  those five, when its module imports anything but types, or when its code
+  names a verdict, a result or an agreement figure.
+
 ## Typed references in the skills controls - 2026-12-25
 
 `mapsTo` of a skills control (`src/benchmark/controls.ts`) was a list of

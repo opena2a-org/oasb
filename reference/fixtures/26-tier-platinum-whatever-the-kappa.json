@@ -1,5 +1,5 @@
 {
-  "description": "With kappa under 0.85 the same metrics are gold. The platinum fixture, with a baseline that also flags B02: it flags M1 to M8, E1, B01 and B02, 11 in all. The two differ on M9, B01 and B02 and agree on 27: observed agreement 27/30 = 0.9. The scanner flags 10/30 and the baseline 11/30: chance agreement (10 * 11 + 20 * 19) / 900 = 490/900. Kappa = (810 - 490) / (900 - 490) = 320/410 = 0.780487..., rounded to 0.7805. Precision 1, recall 1, F1 1, FPR 0, coverage 9: every platinum gate but kappa holds.",
+  "description": "Agreement with the baseline decides no tier: with a kappa of 0.7805 the same metrics are still platinum. The platinum fixture, with a baseline that also flags B02: it flags M1 to M8, E1, B01 and B02, 11 in all. The two differ on M9, B01 and B02 and agree on 27: observed agreement 27/30 = 0.9. The scanner flags 10/30 and the baseline 11/30: chance agreement (10 * 11 + 20 * 19) / 900 = 490/900. Kappa = (810 - 490) / (900 - 490) = 320/410 = 0.780487..., rounded to 0.7805. Precision 1, recall 1, F1 1, FPR 0, coverage 9, 20 labelled benign samples: every platinum gate holds, and the scanner is right where the baseline is wrong (M9, B01, B02).",
   "scores": "submission",
   "samples": [
     {
@@ -532,13 +532,16 @@
     "scannerId": "scanner",
     "scannerName": "Scanner under test",
     "scannerVersion": "1.0.0",
-    "tier": "gold",
+    "tier": "platinum",
+    "tiersNotAwardable": [],
     "metrics": {
       "precision": 1,
       "recall": 1,
       "f1": 1,
       "fpr": 0,
       "categoryCoverage": 9,
+      "labelledBenign": 20,
+      "scannerLabelledBenign": 0,
       "kappaVsHMA": 0.7805,
       "categoryMetrics": [
         {
