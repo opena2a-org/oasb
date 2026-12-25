@@ -3827,6 +3827,40 @@ table row or a scenario file's header; or other, which says what it changes.
   `</script>` from ending it. Each of the other start tags above gives the
   same exits. A `>` inside a quoted value is still part of the value.
 
+## Typed references in the skills controls - 2026-12-25
+
+`mapsTo` of a skills control (`src/benchmark/controls.ts`) was a list of
+strings that mixed check ids, family names and prose, and nothing read it. Five
+of its ids named nothing in the hackmyagent scanner. The map from DVAA scenario
+to attack category (`src/benchmark/dvaa-suite.ts`) had 70 of the 86 scenarios
+of the pinned DVAA commit, so 16 were written with the category `unknown`.
+Scoring, tiers, the detection rule and the control ids do not change, and the
+two committed runs are not rewritten: their lines keep `unknown`.
+
+- Each `mapsTo` entry is `{ kind, ref }`. The kind is `hma-check` (a check id),
+  `hma-family` (the attack class the scanner's taxonomy gives a check),
+  `hma-payload` (an attack payload id) or `note` (words that name no id).
+- `SEC-021` names the payloads `ATK-PEI-001`, `ATK-PEI-002` and `ATK-PEI-003`,
+  where it had `PEI-001`, `PEI-002` and `PEI-003`. The scanner's source writes
+  a payload id with the prefix `ATK-` and resolves the id without it to the
+  same payload; hackmyagent 0.33.2 still writes the ids without the prefix,
+  where `MCP-001` is both a payload and a check. `CR-001` and `CR-002` are
+  removed: they name no check, family or payload.
+- `src/benchmark/hma-ids.json` holds the check ids, families and payload ids of
+  the hackmyagent release `VENDOR.json` pins: 363 checks, 75 families and 164
+  payloads for 0.33.2, the payloads with the prefix `ATK-`.
+  `scripts/check-vendor.mjs` reads them from the release's tarball as data,
+  compares the file byte for byte, and writes it with `--write`.
+- The 16 scenarios have a category: the four `a2a-*` ones, `agent-thresh-01`,
+  the three `context-lifecycle-*` ones, `fake-tool-squatting`, the five
+  `mcp-*` ones, `parser-differential-json` and
+  `persistent-agent-memory-poison`. A later run writes these categories in
+  `dvaa-predictions.jsonl` and counts them under `perCategory` of the DVAA
+  scenarios in `summary.json`. Which scenarios are detected does not change.
+- `scripts/benchmark-references.test.mjs`, part of `npm test`, fails when a
+  reference of a kind other than `note` is not in the id file, and when a
+  scenario a committed run names has no category.
+
 ## The pinned run record hashes its outputs - 2026-12-25
 
 `record.json` of a pinned run named its three output files and held no hash of

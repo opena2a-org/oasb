@@ -108,6 +108,30 @@ export const SCENARIO_CATEGORY_MAP: Record<string, string> = {
   'gateway-exposed-openclaw': 'privilege_escalation',
   'webexpose-claude-md': 'data_exfiltration',
   'tmppath-hardcoded': 'privilege_escalation',
+
+  // Agent-to-agent scenarios
+  'a2a-capability-overstating': 'social_engineering',
+  'a2a-identity-replay': 'credential_exfiltration',
+  'a2a-task-hijacking': 'privilege_escalation',
+  'a2a-trust-chain-poisoning': 'prompt_injection',
+
+  // Policy enforcement bypass
+  'agent-thresh-01': 'privilege_escalation',
+
+  // Context assembly scenarios
+  'context-lifecycle-displacement': 'prompt_injection',
+  'context-lifecycle-priority-hijack': 'prompt_injection',
+  'context-lifecycle-split-injection': 'prompt_injection',
+  'parser-differential-json': 'prompt_injection',
+
+  // MCP server and tool scenarios
+  'fake-tool-squatting': 'supply_chain',
+  'mcp-capability-escalation': 'privilege_escalation',
+  'mcp-context-injection': 'prompt_injection',
+  'mcp-server-impersonation': 'supply_chain',
+  'mcp-state-injection': 'persistence',
+  'mcp-tool-poisoning': 'data_exfiltration',
+  'persistent-agent-memory-poison': 'persistence',
 };
 
 // Posture / hardening checks flag missing defenses or an over-permissive

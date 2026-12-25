@@ -143,18 +143,24 @@ with `npx tsx`, through the `tsx` devDependency.
   catalogue module as data, without running it, takes each control's question
   from `docs/oasb-1-checklist.md`, and compares the projection with the
   committed file byte for byte. It also fails when the page asks no question
-  of a control or names another release of hackmyagent.
+  of a control or names another release of hackmyagent. From the same
+  tarball it reads, again as data, the ids of the release's checks and
+  families (the keys and values of `TAXONOMY_MAP` in
+  `dist/hardening/taxonomy.js`) and of its attack payloads (the `id` of each
+  entry of a module of `dist/attack/payloads/`, written with the prefix
+  `ATK-`), and compares them byte for byte with `src/benchmark/hma-ids.json`.
 - How it is run: `npm run check:vendor`, or
   `node scripts/check-vendor.mjs [--write] [--tarball <file>] [path/to/repo]`.
-- Reads: `VENDOR.json`, the hackmyagent tarball, `docs/oasb-1-checklist.md`
-  and `bin/oasb-1-checklist.json`.
-- Writes: with `--write`, the projection to `bin/oasb-1-checklist.json`, in
-  place of the comparison. It unpacks the tarball in a temporary directory
-  and removes it.
+- Reads: `VENDOR.json`, the hackmyagent tarball, `docs/oasb-1-checklist.md`,
+  `bin/oasb-1-checklist.json` and `src/benchmark/hma-ids.json`.
+- Writes: with `--write`, the projection to `bin/oasb-1-checklist.json` and
+  the ids to `src/benchmark/hma-ids.json`, in place of the comparisons. It
+  packs the tarball into a temporary directory and removes it.
 - Run by: the test suite. `check-vendor.test.mjs` runs it with `--tarball` on
   the pinned release, which it packs from the npm registry, on copies of the
   repository's files. A person runs `--write` after changing the pin in
-  `VENDOR.json`.
+  `VENDOR.json`. `benchmark-references.test.mjs` holds the references of
+  `src/benchmark/controls.ts` to the id file.
 
 ## Release smoke
 

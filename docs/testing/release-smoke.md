@@ -443,7 +443,13 @@ README's test counts do not include them.
   hackmyagent or none; when a step is not made from an audit step as the
   check describes; when the check runs any of the catalogue module, or
   takes a value of it that is not a literal; or when an argument the check
-  does not take does not exit 1 with the usage.
+  does not take does not exit 1 with the usage. The check also holds
+  `src/benchmark/hma-ids.json` to the ids the release gives its checks,
+  families and attack payloads, the payloads with the prefix `ATK-`. Fails
+  when the check passes a copy of that file with an id changed, removed or
+  added, or a payload written without the prefix; when `--write` does not
+  write it; or when the check runs any of the taxonomy module or of a
+  payload module, or reads an id that is not a string literal.
 - `scripts/external-skill-benchmark.test.mjs`: the external skill-scanner
   benchmark runner (`scripts/run-external-skill-benchmark.ts`), run on a
   synthetic corpus and fixture scanners written into a temporary directory.
@@ -601,6 +607,20 @@ README's test counts do not include them.
   not read "No entries yet."; when `README.md` or `docs/README.md` does not
   link to the page exactly once; or when `CONTRIBUTING.md` does not link to
   it. It does not open the link of an entry or judge what an entry says.
+- `scripts/benchmark-references.test.mjs`: the references of the skills
+  controls (`mapsTo` in `src/benchmark/controls.ts`) and the category of
+  each DVAA scenario (`SCENARIO_CATEGORY_MAP` in
+  `src/benchmark/dvaa-suite.ts`). Fails when a `mapsTo` entry is not
+  `{ kind, ref }` with the kind `hma-check`, `hma-family`, `hma-payload` or
+  `note`; when a ref of one of the first three kinds is not among the
+  checks, families or payloads of `src/benchmark/hma-ids.json`, the ids of
+  the hackmyagent release `VENDOR.json` pins; when a note is one of those
+  ids; when a control id changes; or when a scenario that a line of
+  `dvaa-predictions.jsonl` in a run folder under `results/` names has no
+  attack category in the map. It runs both checks on the lists as they
+  were, and fails unless they report the five references that named no id
+  and the 16 scenarios that had no category. It reads the run folders and
+  does not change them, and it does not run a scanner.
 
 ## The README checks on every pull request
 
