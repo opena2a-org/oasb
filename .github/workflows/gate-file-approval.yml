@@ -75,7 +75,9 @@ jobs:
           # so the change is judged by the current set. This ONE variable
           # feeds both the review-event early exit and the evaluation filter
           # below, through the one membership definition in approver_jq, so
-          # the two predicates cannot diverge: they share both.
+          # the two predicates cannot diverge: they share both. Each [bot]
+          # entry is that App's whole login as the GitHub API reports it (the
+          # App's slug followed by [bot]); none is shortened.
           approvers="thebenignhacker benign-gate-reviewer[bot] lication-reviewer[bot]"
 
           # Membership, defined once in jq; both predicates below call it with
