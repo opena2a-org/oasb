@@ -3827,6 +3827,32 @@ table row or a scenario file's header; or other, which says what it changes.
   `</script>` from ending it. Each of the other start tags above gives the
   same exits. A `>` inside a quoted value is still part of the value.
 
+## The pinned run record hashes its outputs - 2026-12-25
+
+`record.json` of a pinned run named its three output files and held no hash of
+them, and the test on committed runs compared each summary only with the run's
+own predictions, so an edit that changed a verdict and the summary together
+passed. The record schema is now `oasb-pinned-run/v3`. What a run scans, how a
+verdict is decided and how it is scored do not change, and neither does any
+published figure. The two committed runs keep their v1 and v2 records.
+
+- Each entry of `outputs` is `{ file, sha256, lines }`.
+- `verdictDigest` holds two sha256 values: one over the sorted lines
+  `adapterId TAB sampleId TAB verdict`, one over the sorted lines
+  `scenario TAB detected`. docs/pinned-benchmark.md states the exact form.
+- `npm run verify:run -- results/<dir>` recomputes the file hashes of a v3 run
+  and both digests of a run of any schema, prints them, and exits 1 when one
+  differs from the record. A v1 or v2 record has nothing to compare with, and
+  the command says so.
+- `src/benchmark/pinned/runs-of-record.test.ts` checks that each v3 run matches
+  its record, and that runs with equal corpus sha256, hackmyagent integrity,
+  DVAA commit and NanoMind manifest sha256 have equal digests. The two
+  committed runs have equal pins and equal digests. It flips one verdict in a
+  copy of a committed run, makes the summary match, and fails unless the
+  equal-pins check and, for a v3 record, the command report it.
+- The record is not signed: an edit that also rewrites its hashes is reported
+  only when another run with equal pins disagrees.
+
 ## JSON Schemas and scoring fixtures - 2026-12-24
 
 The formats the scoring engine reads and returns are stated as JSON Schemas,
