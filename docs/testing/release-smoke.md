@@ -421,35 +421,41 @@ README's test counts do not include them.
   the controls it lists; when an argument the command does not take does
   not exit 1 with the usage; when a scenario file has the ID `checklist`;
   or when the README does not link the page and name the command.
-- `scripts/check-vendor.test.mjs`: the vendored catalogue check
+- `scripts/check-vendor.test.mjs`: the vendored id check
   (`scripts/check-vendor.mjs`, also `npm run check:vendor`). The check packs
   the hackmyagent release that `VENDOR.json` pins by exact version and
-  tarball integrity, with `npm pack hackmyagent@<version>`, and compares
-  `bin/oasb-1-checklist.json` byte for byte with the projection of the
-  OASB-1 catalogue in it, with the questions of `docs/oasb-1-checklist.md`.
+  tarball integrity, with `npm pack hackmyagent@<version>`, and holds
+  `src/benchmark/hma-ids.json` to the ids the release gives its checks,
+  families and attack payloads, the payloads with the prefix `ATK-`.
   Two of these tests reach the npm registry: one runs the check as
   `npm test` runs it, and the first of those that run it with `--tarball`
-  packs the release for them. Fails when the check passes a copy of
-  `bin/oasb-1-checklist.json` with one character changed: in a
-  requirement, a step, a check, a question, the source, the version of the
-  standard, the specification, a level name or a verification; a backslash
-  added that leaves the same text; a space added to the indentation; or a
-  comma or the final line feed removed. Also fails when the check passes a
-  question changed on the page; when it reads a tarball whose integrity or
-  version is not the pinned one; when it reads a `VENDOR.json` that pins a
-  range, a tag, a git reference or a version that holds a commit ID; when
-  `--write` does not write the projection; when it passes a control the
-  page asks no question of or two, or a page that names another release of
-  hackmyagent or none; when a step is not made from an audit step as the
-  check describes; when the check runs any of the catalogue module, or
-  takes a value of it that is not a literal; or when an argument the check
-  does not take does not exit 1 with the usage. The check also holds
-  `src/benchmark/hma-ids.json` to the ids the release gives its checks,
-  families and attack payloads, the payloads with the prefix `ATK-`. Fails
-  when the check passes a copy of that file with an id changed, removed or
-  added, or a payload written without the prefix; when `--write` does not
-  write it; or when the check runs any of the taxonomy module or of a
-  payload module, or reads an id that is not a string literal.
+  packs the release for them. Fails when the check passes a copy of that
+  file with an id changed, removed or added, or a payload written without
+  the prefix; when `--write` does not write it; when the check, with or
+  without `--write`, reads or changes `bin/oasb-1-checklist.json`, the
+  benchmark's list of the OASB-1 controls; when it reads a tarball whose
+  integrity or version is not the pinned one; when it reads a `VENDOR.json`
+  that pins a range, a tag, a git reference or a version that holds a commit
+  ID; when a step is not made from an audit step as the check describes;
+  when the check runs any of the catalogue module, the taxonomy module or a
+  payload module, or takes a value that is not a literal; or when an
+  argument the check does not take does not exit 1 with the usage.
+- `scripts/control-list.test.mjs`: the benchmark's list of the OASB-1
+  controls, `bin/oasb-1-checklist.json`, and the drift report
+  (`scripts/control-drift.mjs`, also `npm run check:drift`). Fails when a
+  code file under `src/` reads a list of controls from the package of a
+  scanner the benchmark grades, or when such a line planted in a text is
+  not found; when `bin/checklist.mjs` reads the list from anywhere but the
+  file beside it; when two controls of the file have one id, a control is
+  at a level other than L1, L2 and L3, or a control lacks a text, its steps
+  or its list of checks. One of these tests reaches the npm registry: it
+  packs the hackmyagent release that `VENDOR.json` pins. Also fails when
+  the report does not print a difference planted in a copy of the list as
+  drift of that release, exits other than 0 on it or changes the copy; when
+  it counts a changed question as drift; when it exits 0 on a tarball that
+  is not the pinned release or on an argument it does not take; or when an
+  npm script other than `check:drift`, or a file under `src/`, names the
+  report.
 - `scripts/external-skill-benchmark.test.mjs`: the external skill-scanner
   benchmark runner (`scripts/run-external-skill-benchmark.ts`), run on a
   synthetic corpus and fixture scanners written into a temporary directory.
@@ -532,8 +538,9 @@ README's test counts do not include them.
   its run check passes. Where the Node in use has no zstd, the reader must
   refuse a zstd page with the Node version it needs.
 - `scripts/is-main.test.mjs`: `isMain` (`scripts/is-main.mjs`), which tells
-  a script whether node was started with it, and the six scripts that ask
-  it: `scripts/check-vendor.mjs`, `scripts/check-test-counts.mjs`,
+  a script whether node was started with it, and the seven scripts that ask
+  it: `scripts/check-vendor.mjs`, `scripts/control-drift.mjs`,
+  `scripts/check-test-counts.mjs`,
   `scripts/check-maturity-page.mjs`, `scripts/check-owasp-mapping.mjs`,
   `scripts/check-documented-commands.mjs` and `scripts/bait-edition.mjs`.
   It starts each with an argument it does not take: by its own path,

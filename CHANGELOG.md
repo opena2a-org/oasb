@@ -3861,6 +3861,34 @@ two committed runs are not rewritten: their lines keep `unknown`.
   reference of a kind other than `note` is not in the id file, and when a
   scenario a committed run names has no category.
 
+
+## The benchmark owns its list of controls - 2026-12-25
+
+`bin/oasb-1-checklist.json`, the list of the OASB-1 controls, was held as a
+copy of the catalogue in one scanner the benchmark grades:
+`npm run check:vendor` failed the tests when the file differed from the
+catalogue of the hackmyagent release `VENDOR.json` pins, and with `--write`
+wrote that catalogue to the file. No code under `src/` read the list from the
+scanner's package. The file, the checklist the command prints, the scores and
+the tier rules do not change.
+
+- The file is the benchmark's own list. No script writes it, and no release
+  of a scanner is written to it. Its `source` names the release the list was
+  taken from, hackmyagent 0.33.2, which it equals today.
+- `npm run check:drift` (`scripts/control-drift.mjs`) compares the catalogue
+  of the pinned release with the file and prints each difference as drift of
+  that release. It exits 0 with or without drift, writes nothing, and no
+  test, build or scoring script reads its result.
+- `npm run check:vendor` holds `src/benchmark/hma-ids.json` to the ids of the
+  pinned release, as before, and no longer reads or writes the list of
+  controls or `docs/oasb-1-checklist.md`.
+- `scripts/control-list.test.mjs` fails when a code file under `src/` reads a
+  list of controls from the package of a graded scanner, when two controls
+  of the file have one id, or when a control is at a level other than L1, L2
+  and L3.
+- `docs/how-it-works.md` says where the list is and that the benchmark owns
+  it.
+
 ## The pinned run record hashes its outputs - 2026-12-25
 
 `record.json` of a pinned run named its three output files and held no hash of

@@ -1,18 +1,19 @@
 // Tests for scripts/check-vendor.mjs, the check that holds
-// bin/oasb-1-checklist.json to the OASB-1 catalogue of the hackmyagent
-// release VENDOR.json pins, and src/benchmark/hma-ids.json to the ids that
-// release gives its checks, families and attack payloads.
+// src/benchmark/hma-ids.json to the ids that the hackmyagent release
+// VENDOR.json pins gives its checks, families and attack payloads. The check
+// leaves bin/oasb-1-checklist.json, the benchmark's own list of the OASB-1
+// controls, alone; scripts/control-list.test.mjs tests that list and the
+// report of where a scanner's copy differs from it.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 //
 // Two of the tests reach the npm registry: one runs the check as npm test
 // runs it, and the first of the tests that run the check with --tarball
 // packs the pinned release for them. Those run the check on copies of
-// VENDOR.json, bin/oasb-1-checklist.json, docs/oasb-1-checklist.md and
-// src/benchmark/hma-ids.json in a temporary directory, with a change planted
-// in one of them. The tests of how a step is made and how VENDOR.json, the
-// catalogue module, the taxonomy module and a payload module are read use no
-// network.
+// VENDOR.json, bin/oasb-1-checklist.json and src/benchmark/hma-ids.json in a
+// temporary directory, with a change planted in one of them. The tests of
+// how a step is made and how VENDOR.json, the catalogue module, the taxonomy
+// module and a payload module are read use no network.
 
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,14 +22,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COPY, IDS, PAGE, USAGE, VENDOR, checkVendor, formatIds, loadCatalogue, loadPayloadIds, loadTaxonomy, pack, payloadRef, projectIds, readVendor, stepsOf } from './check-vendor.mjs';
+import { IDS, USAGE, VENDOR, checkVendor, formatIds, loadCatalogue, loadPayloadIds, loadTaxonomy, pack, payloadRef, projectIds, readVendor, stepsOf } from './check-vendor.mjs';
+
+/** The benchmark's own list of the OASB-1 controls, which the check must leave alone. */
+const COPY = 'bin/oasb-1-checklist.json';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'check-vendor.mjs');
 const repo = join(dirname(script), '..');
 const read = (path) => readFileSync(join(repo, path), 'utf8');
 const pin = readVendor(read(VENDOR));
 const release = `hackmyagent ${pin.version}`;
-const controls = JSON.parse(read(COPY)).controls.length;
 const ids = JSON.parse(read(IDS));
 const counted = `${ids.checks.length} checks, ${ids.families.length} families, ${ids.payloads.length} payloads`;
 
@@ -50,14 +53,13 @@ function tarball() {
 }
 
 /**
- * A directory that holds VENDOR.json, bin/oasb-1-checklist.json,
- * docs/oasb-1-checklist.md and src/benchmark/hma-ids.json as the repository
- * has them, but with `changes[path](text)` as the text of each file
- * `changes` names.
+ * A directory that holds VENDOR.json, bin/oasb-1-checklist.json and
+ * src/benchmark/hma-ids.json as the repository has them, but with
+ * `changes[path](text)` as the text of each file `changes` names.
  */
 function scratch(changes = {}) {
   const dir = tempDir('oasb-vendor-repo-');
-  for (const path of [VENDOR, COPY, PAGE, IDS]) {
+  for (const path of [VENDOR, COPY, IDS]) {
     mkdirSync(join(dir, dirname(path)), { recursive: true });
     const text = read(path);
     writeFileSync(join(dir, path), changes[path] ? changes[path](text) : text);
@@ -89,7 +91,6 @@ function plant(text, anchor, offset, remove, insert) {
 test('VENDOR.json pins hackmyagent by an exact version and the sha512 integrity of its tarball', () => {
   assert.match(pin.version, /^\d+\.\d+\.\d+$/);
   assert.match(pin.integrity, /^sha512-/);
-  assert.equal(JSON.parse(read(COPY)).source, release, `${COPY} does not name ${release} as its source`);
   const commit = 'ab'.repeat(20);
   const vendor = (hackmyagent) => JSON.stringify({ hackmyagent });
   for (const version of ['^0.33.2', '~0.33.2', '>=0.33.2', '0.33', '0.33.x', 'latest', 'v0.33.2', ' 0.33.2', '', 33, undefined,
@@ -103,68 +104,24 @@ test('VENDOR.json pins hackmyagent by an exact version and the sha512 integrity 
   assert.throws(() => readVendor('{}'), /hackmyagent\.version is undefined/);
 });
 
-test('the check packs the pinned release from the npm registry and finds bin/oasb-1-checklist.json to be its projection, byte for byte', () => {
+test('the check packs the pinned release from the npm registry and finds src/benchmark/hma-ids.json to hold its ids, byte for byte', () => {
   const r = check([]);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(
-    r.stdout,
-    `${COPY} is the projection of the OASB-1 catalogue in ${release}, the release ${VENDOR} pins, byte for byte: ${controls} controls\n` +
-      `${IDS} holds the check ids, families and payload ids of ${release}, byte for byte: ${counted}\n`,
-  );
+  assert.equal(r.stdout, `${IDS} holds the check ids, families and payload ids of ${release}, the release ${VENDOR} pins, byte for byte: ${counted}\n`);
   assert.equal(r.stderr, '');
 });
 
-test('a one-character change planted in bin/oasb-1-checklist.json fails the check, which names the line of the change', () => {
-  // The same files without a change pass, so each failure below is the
-  // change's. The changes are checked with checkVendor(), the function the
-  // command runs; the command itself runs on the first.
+test('the check does not read the benchmark\'s list of controls: a change to bin/oasb-1-checklist.json, or its absence, is no problem of the check', () => {
   const clean = checkDir(scratch());
   assert.equal(clean.status, 0, clean.stderr);
-  const copy = read(COPY);
-  const difference = (line) =>
-    new RegExp(`^${COPY} is not the projection of the OASB-1 catalogue in ${release.replace(/\./g, '\\.')}, the release VENDOR\\.json pins\\. The first difference is at line ${line}, column \\d+:\n`);
-  const requirement = plant(copy, 'cryptographic identity (public', 'cryptographic identit'.length, 1, 'x');
-  const r = checkDir(scratch({ [COPY]: () => requirement.text }));
-  assert.equal(r.status, 1, r.stdout);
-  assert.ok(r.stderr.startsWith('FAIL '), r.stderr);
-  assert.match(r.stderr.slice('FAIL '.length), difference(requirement.line));
-  assert.match(r.stderr, /\n1 vendored catalogue problem\n$/);
-  const plants = [
-    ['a requirement', 'cryptographic identity (public', 'cryptographic identit'.length, 1, 'x'],
-    ['a step', 'Verify public key is published in agent manifest', 0, 1, 'v'],
-    ['a check', '"SEM-MCP-001"', '"SEM-MCP-00'.length, 1, '2'],
-    ['a question', 'Does each agent have its own keypair', 0, 1, 'd'],
-    ['the source', `"source": "${release}"`, `"source": "${release}`.length - 1, 1, pin.version.endsWith('9') ? '8' : '9'],
-    ['the version of the standard', '"version": "1.0.0"', '"version": "1.0.'.length, 1, '1'],
-    ['the specification', '"spec": "https://oasb.ai/oasb-1"', '"spec": "https://oasb.ai/oasb-'.length, 1, '2'],
-    ['the name of a level', '"name": "Essential"', '"name": "'.length, 1, 'e'],
-    ['the verification of a control', '"verification": "forward"', '"verification": "'.length, 1, 'F'],
-    // The JSON value of the next two is the same; the bytes are not.
-    ['an escape that reads as the same text', 'public/private keypair', 'public'.length, 0, '\\'],
-    ['the indentation', '\n  "title"', 1, 0, ' '],
-    // Without this comma the file is not JSON; the check compares its bytes.
-    ['a comma', '"verification": "forward",\n      "checks": []', '"verification": "forward"'.length, 1, ''],
-  ];
-  const problems = (text) => checkVendor(scratch({ [COPY]: () => text }), tarball).problems;
-  for (const [what, anchor, offset, remove, insert] of plants) {
-    const planted = plant(copy, anchor, offset, remove, insert);
-    const found = problems(planted.text);
-    assert.equal(found.length, 1, `${what}: ${JSON.stringify(found)}`);
-    assert.match(found[0], difference(planted.line), what);
-  }
-  // A copy without its final line feed has ended where the projection has
-  // one more line.
-  const [ended] = problems(copy.slice(0, -1));
-  assert.match(ended, difference(copy.split('\n').length));
-  assert.match(ended, new RegExp(`:\n  ${COPY}: \\(the file has ended\\)\n  the projection: ""\n`));
-});
-
-test('the questions come from the page: a changed question on the page is a difference of bin/oasb-1-checklist.json', () => {
-  const page = plant(read(PAGE), '**Ask the vendor:** Does each agent have its own keypair', '**Ask the vendor:** '.length, 1, 'd');
-  const line = read(COPY).slice(0, read(COPY).indexOf('"question": "Does each agent have its own keypair')).split('\n').length;
-  const r = checkDir(scratch({ [PAGE]: () => page.text }));
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stderr, new RegExp(`The first difference is at line ${line}, column \\d+:\n  ${COPY}: .*"Does each agent.*\n  the projection: .*"does each agent`));
+  const planted = plant(read(COPY), 'cryptographic identity (public', 'cryptographic identit'.length, 1, 'x');
+  const dir = scratch({ [COPY]: () => planted.text });
+  const r = checkDir(dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, clean.stdout);
+  assert.equal(readFileSync(join(dir, COPY), 'utf8'), planted.text);
+  rmSync(join(dir, COPY));
+  assert.deepEqual(checkVendor(dir, tarball).problems, []);
 });
 
 test('a tarball that is not the pinned release is refused', () => {
@@ -181,17 +138,15 @@ test('a tarball that is not the pinned release is refused', () => {
   assert.equal(r.stderr, `FAIL the tarball holds ${release}, not hackmyagent 0.0.1\n`);
 });
 
-test('--write writes the projection to bin/oasb-1-checklist.json and the ids to src/benchmark/hma-ids.json', () => {
+test('--write writes the ids to src/benchmark/hma-ids.json, and leaves bin/oasb-1-checklist.json as it is', () => {
+  // The list of controls is the benchmark's own: --write writes no release
+  // of the scanner to it, also when the two differ.
   const planted = plant(read(COPY), 'cryptographic identity (public', 'cryptographic identit'.length, 1, 'x');
   const dir = scratch({ [COPY]: () => planted.text, [IDS]: () => '{}\n' });
   const r = checkDir(dir, ['--write']);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(
-    r.stdout,
-    `Wrote ${COPY}: the projection of the OASB-1 catalogue in ${release}, ${controls} controls\n` +
-      `Wrote ${IDS}: the check ids, families and payload ids of ${release}, ${counted}\n`,
-  );
-  assert.equal(readFileSync(join(dir, COPY), 'utf8'), read(COPY));
+  assert.equal(r.stdout, `Wrote ${IDS}: the check ids, families and payload ids of ${release}, ${counted}\n`);
+  assert.equal(readFileSync(join(dir, COPY), 'utf8'), planted.text);
   assert.equal(readFileSync(join(dir, IDS), 'utf8'), read(IDS));
 });
 
@@ -216,7 +171,7 @@ test('src/benchmark/hma-ids.json holds the ids of the pinned release: an id chan
   assert.ok(r.stderr.startsWith('FAIL '), r.stderr);
   assert.match(r.stderr.slice('FAIL '.length), difference(changed.line));
   assert.ok(r.stderr.includes(`\n  ${IDS}: ${JSON.stringify('    "ATK-PEI-000",')}\n  the release: ${JSON.stringify('    "ATK-PEI-001",')}\n`), r.stderr);
-  assert.match(r.stderr, /\n1 vendored catalogue problem\n$/);
+  assert.match(r.stderr, /\n1 vendored id problem\n$/);
   const problems = (changedText) => checkVendor(scratch({ [IDS]: () => changedText }), tarball).problems;
   const line = (anchor) => text.slice(0, text.indexOf(anchor)).split('\n').length;
   // A check removed, a family that the release does not have, and a payload
@@ -260,37 +215,6 @@ test('a payload id is written with the prefix ATK-, whether or not the release w
   assert.equal(formatIds(projected), `${JSON.stringify(projected, null, 2)}\n`);
   // One payload under both forms is one id twice.
   assert.throws(() => projectIds({ 'A-001': 'FAMILY-A' }, ['PEI-001', 'ATK-PEI-001'], '1.2.3'), /^Error: two payloads of hackmyagent 1\.2\.3 have the id ATK-PEI-001$/);
-});
-
-test('a control the page asks no question of fails the check, and --write writes it with an empty question', () => {
-  const question = JSON.parse(read(COPY)).controls.find((c) => c.id === '1.1').question;
-  const line = `**Ask the vendor:** ${question}\n`;
-  assert.ok(read(PAGE).includes(line), `${PAGE} no longer asks control 1.1 "${question}"; update this test`);
-  const dir = scratch({ [PAGE]: (text) => text.replace(line, '') });
-  const missing = `FAIL ${PAGE} asks no question of control 1.1: it has no "**Ask the vendor:**" line under the heading of the control\n`;
-  let r = checkDir(dir, ['--write']);
-  assert.equal(r.status, 1, r.stdout);
-  assert.equal(r.stderr, `${missing}1 vendored catalogue problem\n`);
-  const written = JSON.parse(readFileSync(join(dir, COPY), 'utf8'));
-  assert.equal(written.controls.find((c) => c.id === '1.1').question, '');
-  // The file is now the projection, and the control still has no question.
-  r = checkDir(dir);
-  assert.equal(r.status, 1, r.stdout);
-  assert.equal(r.stderr, `${missing}1 vendored catalogue problem\n`);
-  // A control asked two questions is refused.
-  r = checkDir(scratch({ [PAGE]: (text) => text.replace(line, `${line}\n${line}`) }));
-  assert.equal(r.status, 1, r.stdout);
-  assert.equal(r.stderr, `FAIL ${PAGE} asks control 1.1 more than one question\n`);
-});
-
-test('the page names the pinned release as the source of its controls', () => {
-  assert.ok(read(PAGE).includes(`catalogue in ${release}.`), `${PAGE} no longer names ${release} as its source; update this test`);
-  let r = checkDir(scratch({ [PAGE]: (text) => text.replace(`catalogue in ${release}.`, 'catalogue in hackmyagent 0.0.1.') }));
-  assert.equal(r.status, 1, r.stdout);
-  assert.equal(r.stderr, `FAIL ${PAGE} names hackmyagent 0.0.1, not ${release}, the release VENDOR.json pins\n1 vendored catalogue problem\n`);
-  r = checkDir(scratch({ [PAGE]: (text) => text.replace(`catalogue in ${release}.`, 'catalogue in hackmyagent.') }));
-  assert.equal(r.status, 1, r.stdout);
-  assert.equal(r.stderr, `FAIL ${PAGE} names no release of hackmyagent as the source of its controls\n1 vendored catalogue problem\n`);
 });
 
 test('a step is made from its audit step and sub-steps, less a step that runs HackMyAgent', () => {

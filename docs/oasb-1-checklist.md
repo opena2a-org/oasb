@@ -55,7 +55,7 @@ Without jq, `npx hackmyagent secure ./my-agent -b oasb-1 -l L1` prints the ratin
 
 ## Source
 
-The controls, with their levels, categories, requirements, verification and mapped checks, are those of the OASB-1 catalogue in hackmyagent 0.33.2. The steps of a control are the catalogue's audit steps for it, with sub-steps joined into their step and commands set as code, less the steps that run HackMyAgent, whose place the command takes, and less the example search patterns and injection payloads of controls 3.1, 5.1 and 5.5. The questions are written for this checklist.
+The controls are the benchmark's own list, the file `bin/oasb-1-checklist.json` of its repository. Their levels, categories, requirements, verification and mapped checks were taken from the OASB-1 catalogue in hackmyagent 0.33.2 and equal it today. The steps of a control are the catalogue's audit steps for it, with sub-steps joined into their step and commands set as code, less the steps that run HackMyAgent, whose place the command takes, and less the example search patterns and injection payloads of controls 3.1, 5.1 and 5.5. The questions are written for this checklist. `npm run check:drift`, run in a clone, reports where the catalogue of a hackmyagent release differs from the list, as drift of that release: a difference changes neither the list nor this page.
 
 ## L1 Essential: 26 controls
 
