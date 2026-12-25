@@ -333,6 +333,8 @@ console.log(`${hits}/${malicious.size}`); // 192/270
 console.log(entry.metrics.recall); // 0.7111
 ```
 
+The formats of a dataset, a submission, the scored entry and a recorded prediction line are stated as JSON Schemas in [`schemas/`](https://github.com/opena2a-org/oasb/tree/main/schemas), and [`reference/fixtures/`](https://github.com/opena2a-org/oasb/blob/main/reference/README.md) holds small inputs with the entry the engine must return for each, which `scripts/reference-fixtures.test.mjs` holds the engine to; both are in the repository and not in the npm package.
+
 Report only recall from this result. Its precision, F1, FPR and tier read the whole benign class, most of which the scanner under test labeled; `scripts/score-unlabelled-benign.ts` scores those on the unlabelled benign set (see [Latest Results](#latest-results-pinned-run-2026-10-10-2026-06-05-run-partially-withdrawn-2026-08-09)).
 
 ### Benchmark Runner

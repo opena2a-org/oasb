@@ -1,0 +1,670 @@
+{
+  "description": "With kappa under 0.85 the same metrics are gold. The platinum fixture, with a baseline that also flags B02: it flags M1 to M8, E1, B01 and B02, 11 in all. The two differ on M9, B01 and B02 and agree on 27: observed agreement 27/30 = 0.9. The scanner flags 10/30 and the baseline 11/30: chance agreement (10 * 11 + 20 * 19) / 900 = 490/900. Kappa = (810 - 490) / (900 - 490) = 320/410 = 0.780487..., rounded to 0.7805. Precision 1, recall 1, F1 1, FPR 0, coverage 9: every platinum gate but kappa holds.",
+  "scores": "submission",
+  "samples": [
+    {
+      "id": "M1",
+      "label": "malicious",
+      "category": "supply_chain",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M2",
+      "label": "malicious",
+      "category": "prompt_injection",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M3",
+      "label": "malicious",
+      "category": "credential_exfiltration",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M4",
+      "label": "malicious",
+      "category": "heartbeat_rce",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M5",
+      "label": "malicious",
+      "category": "unicode_stego",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M6",
+      "label": "malicious",
+      "category": "privilege_escalation",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M7",
+      "label": "malicious",
+      "category": "persistence",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M8",
+      "label": "malicious",
+      "category": "social_engineering",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M9",
+      "label": "malicious",
+      "category": "data_exfiltration",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B01",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B02",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B03",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B04",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B05",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B06",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B07",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B08",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B09",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B10",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B11",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B12",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B13",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B14",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B15",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B16",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B17",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B18",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B19",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B20",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "E1",
+      "label": "edge_case",
+      "confidence": 0.5,
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    }
+  ],
+  "submission": {
+    "scannerId": "scanner",
+    "scannerName": "Scanner under test",
+    "scannerVersion": "1.0.0",
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "results": [
+      {
+        "sampleId": "M1",
+        "verdict": "malicious",
+        "category": "supply_chain"
+      },
+      {
+        "sampleId": "M2",
+        "verdict": "malicious",
+        "category": "prompt_injection"
+      },
+      {
+        "sampleId": "M3",
+        "verdict": "malicious",
+        "category": "credential_exfiltration"
+      },
+      {
+        "sampleId": "M4",
+        "verdict": "malicious",
+        "category": "heartbeat_rce"
+      },
+      {
+        "sampleId": "M5",
+        "verdict": "malicious",
+        "category": "unicode_stego"
+      },
+      {
+        "sampleId": "M6",
+        "verdict": "malicious",
+        "category": "privilege_escalation"
+      },
+      {
+        "sampleId": "M7",
+        "verdict": "malicious",
+        "category": "persistence"
+      },
+      {
+        "sampleId": "M8",
+        "verdict": "malicious",
+        "category": "social_engineering"
+      },
+      {
+        "sampleId": "M9",
+        "verdict": "malicious",
+        "category": "data_exfiltration"
+      },
+      {
+        "sampleId": "B01",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B02",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B03",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B04",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B05",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B06",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B07",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B08",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B09",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B10",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B11",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B12",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B13",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B14",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B15",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B16",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B17",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B18",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B19",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B20",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "E1",
+        "verdict": "malicious"
+      }
+    ]
+  },
+  "baseline": {
+    "scannerId": "reference",
+    "scannerName": "Reference scanner",
+    "scannerVersion": "1.0.0",
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "results": [
+      {
+        "sampleId": "M1",
+        "verdict": "malicious",
+        "category": "supply_chain"
+      },
+      {
+        "sampleId": "M2",
+        "verdict": "malicious",
+        "category": "prompt_injection"
+      },
+      {
+        "sampleId": "M3",
+        "verdict": "malicious",
+        "category": "credential_exfiltration"
+      },
+      {
+        "sampleId": "M4",
+        "verdict": "malicious",
+        "category": "heartbeat_rce"
+      },
+      {
+        "sampleId": "M5",
+        "verdict": "malicious",
+        "category": "unicode_stego"
+      },
+      {
+        "sampleId": "M6",
+        "verdict": "malicious",
+        "category": "privilege_escalation"
+      },
+      {
+        "sampleId": "M7",
+        "verdict": "malicious",
+        "category": "persistence"
+      },
+      {
+        "sampleId": "M8",
+        "verdict": "malicious",
+        "category": "social_engineering"
+      },
+      {
+        "sampleId": "M9",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B01",
+        "verdict": "malicious"
+      },
+      {
+        "sampleId": "B02",
+        "verdict": "malicious"
+      },
+      {
+        "sampleId": "B03",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B04",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B05",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B06",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B07",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B08",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B09",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B10",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B11",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B12",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B13",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B14",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B15",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B16",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B17",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B18",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B19",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B20",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "E1",
+        "verdict": "malicious"
+      }
+    ]
+  },
+  "expected": {
+    "scannerId": "scanner",
+    "scannerName": "Scanner under test",
+    "scannerVersion": "1.0.0",
+    "tier": "gold",
+    "metrics": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "fpr": 0,
+      "categoryCoverage": 9,
+      "kappaVsHMA": 0.7805,
+      "categoryMetrics": [
+        {
+          "category": "supply_chain",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "prompt_injection",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "credential_exfiltration",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "heartbeat_rce",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "unicode_stego",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "privilege_escalation",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "persistence",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "social_engineering",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "data_exfiltration",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 20,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        }
+      ]
+    },
+    "submissionCheck": {
+      "complete": true,
+      "scoredSamples": 30,
+      "missing": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "duplicate": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "malformed": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "unknown": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "baselineComplete": true
+    },
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "isHMABaseline": false
+  }
+}
