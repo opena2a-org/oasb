@@ -18,9 +18,10 @@
  * whose integrity package-lock.json names; docs/pinned-benchmark.md lists what
  * a run verifies and what it does not. The run writes a new
  * `results/<date>-<runid>/` directory holding per-sample predictions, a
- * summary and a run record, and never writes to an existing file or
- * directory. Each prediction says what scored the sample: the classifier
- * model, the word list, the neural classifier or the daemon.
+ * summary and a run record that holds the sha256 of each of those files and a
+ * digest of the verdicts, and never writes to an existing file or directory.
+ * Each prediction says what scored the sample: the classifier model, the word
+ * list, the neural classifier or the daemon.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -58,6 +59,19 @@ import {
 } from './inputs.js';
 import { addUse, NanomindTrace, noUse, type NanomindUse } from './nanomind-use.js';
 import { loadPins, PinError, type BenchmarkPins } from './pins.js';
+import {
+  describeOutput,
+  OUTPUT_FILES,
+  RECORD_SCHEMA,
+  RECORD_SCHEMA_V1,
+  RECORD_SCHEMA_V2,
+  verdictDigest,
+  type OutputFile,
+  type OutputName,
+  type VerdictDigest,
+} from './verify.js';
+
+export { RECORD_SCHEMA, RECORD_SCHEMA_V1, RECORD_SCHEMA_V2 };
 
 /** An input changed while the run was scanning. Nothing was written. */
 export class InputDriftError extends Error {
@@ -109,20 +123,11 @@ export interface PinnedRunOptions {
 export interface PinnedRunOutcome {
   /** Run directory relative to the OASB checkout, e.g. results/2026-10-10-1a2b3c4d. */
   runDirectory: string;
-  record: PinnedRunRecord;
+  record: PinnedRunRecordV3;
   summary: PinnedRunSummary;
 }
 
-/**
- * v2 adds what scored each sample: `nanomind` on every prediction line,
- * `nanomindUse` in the summary and run totals in the record. A v1 run does
- * not say whether its classifier ran the model or the word list.
- */
-export const RECORD_SCHEMA = 'oasb-pinned-run/v2';
-export const RECORD_SCHEMA_V1 = 'oasb-pinned-run/v1';
-
-export interface PinnedRunRecord {
-  schema: typeof RECORD_SCHEMA | typeof RECORD_SCHEMA_V1;
+interface PinnedRunRecordBase {
   runId: string;
   startedAt: string;
   finishedAt: string;
@@ -138,13 +143,29 @@ export interface PinnedRunRecord {
     daemon: string;
   };
   /**
-   * What scored samples over the whole run (v2). `daemonAnswers` is 0 in
-   * every written run: a run in which the daemon address answered is not written.
+   * What scored samples over the whole run (v2 and later). `daemonAnswers` is
+   * 0 in every written run: a run in which the daemon address answered is not
+   * written.
    */
   nanomindUse?: NanomindUse;
   runtime: { node: string; platform: string; arch: string };
-  outputs: { corpusPredictions: string; dvaaPredictions: string; summary: string };
 }
+
+/** A v1 or v2 record names its output files and holds no hash of them. */
+export interface PinnedRunRecordV1V2 extends PinnedRunRecordBase {
+  schema: typeof RECORD_SCHEMA_V1 | typeof RECORD_SCHEMA_V2;
+  outputs: Record<OutputName, string>;
+}
+
+/** The record a run writes. */
+export interface PinnedRunRecordV3 extends PinnedRunRecordBase {
+  schema: typeof RECORD_SCHEMA;
+  outputs: Record<OutputName, OutputFile>;
+  verdictDigest: VerdictDigest;
+}
+
+/** A record of any format; every one of them stays valid. */
+export type PinnedRunRecord = PinnedRunRecordV1V2 | PinnedRunRecordV3;
 
 interface DetectionCount {
   total: number;
@@ -170,7 +191,7 @@ export interface PinnedRunSummary {
     dvaaSourcedSamples: DetectionCount | null;
   };
   dvaaRepository: DetectionCount & { perCategory: Record<string, DetectionCount> };
-  /** What scored the samples (v2), summed from the predictions files. */
+  /** What scored the samples (v2 and later), summed from the predictions files. */
   nanomindUse?: {
     corpus: Record<string, NanomindUse & { samplesWithWordListScoring: number }>;
     dvaaRepository: NanomindUse & { scenariosWithWordListScoring: number };
@@ -447,13 +468,23 @@ export async function runPinnedBenchmark(opts: PinnedRunOptions): Promise<Pinned
     },
   };
 
-  const outputs = {
-    corpusPredictions: 'corpus-predictions.jsonl',
-    dvaaPredictions: 'dvaa-predictions.jsonl',
-    summary: 'summary.json',
+  const dvaaLines = outcomes.map(({ result, files, use }) => JSON.stringify({
+    scenario: result.scenario,
+    category: result.category,
+    expectedChecks: result.expectedChecks,
+    detected: result.detected,
+    attackFindings: result.attackFindings,
+    files,
+    nanomind: use,
+  }));
+  // The text of each output file: the record hashes what is written below.
+  const texts: Record<OutputName, string> = {
+    corpusPredictions: corpusLines.join('\n') + (corpusLines.length ? '\n' : ''),
+    dvaaPredictions: dvaaLines.join('\n') + (dvaaLines.length ? '\n' : ''),
+    summary: JSON.stringify(summary, null, 2) + '\n',
   };
   const { packageDir: _packageDir, ...hackmyagent } = inputs.hma;
-  const record: PinnedRunRecord = {
+  const record: PinnedRunRecordV3 = {
     schema: RECORD_SCHEMA,
     runId,
     startedAt: started.toISOString(),
@@ -478,7 +509,12 @@ export async function runPinnedBenchmark(opts: PinnedRunOptions): Promise<Pinned
     },
     nanomindUse,
     runtime: { node: process.version, platform: platform(), arch: arch() },
-    outputs,
+    outputs: {
+      corpusPredictions: describeOutput(OUTPUT_FILES.corpusPredictions, texts.corpusPredictions),
+      dvaaPredictions: describeOutput(OUTPUT_FILES.dvaaPredictions, texts.dvaaPredictions),
+      summary: describeOutput(OUTPUT_FILES.summary, texts.summary),
+    },
+    verdictDigest: verdictDigest(texts.corpusPredictions, texts.dvaaPredictions),
   };
 
   // 5. Write a new directory. mkdir without `recursive` fails when the
@@ -492,18 +528,9 @@ export async function runPinnedBenchmark(opts: PinnedRunOptions): Promise<Pinned
     }
     throw err;
   }
-  const dvaaLines = outcomes.map(({ result, files, use }) => JSON.stringify({
-    scenario: result.scenario,
-    category: result.category,
-    expectedChecks: result.expectedChecks,
-    detected: result.detected,
-    attackFindings: result.attackFindings,
-    files,
-    nanomind: use,
-  }));
-  writeNew(join(runDir, outputs.corpusPredictions), corpusLines.join('\n') + '\n');
-  writeNew(join(runDir, outputs.dvaaPredictions), dvaaLines.join('\n') + (dvaaLines.length ? '\n' : ''));
-  writeNew(join(runDir, outputs.summary), JSON.stringify(summary, null, 2) + '\n');
+  for (const name of Object.keys(OUTPUT_FILES) as OutputName[]) {
+    writeNew(join(runDir, OUTPUT_FILES[name]), texts[name]);
+  }
   // The record goes last: a directory with record.json is a complete run.
   writeNew(join(runDir, 'record.json'), JSON.stringify(record, null, 2) + '\n');
 

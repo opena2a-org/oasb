@@ -193,10 +193,43 @@ creation, so a run never writes over an earlier result.
 | `corpus-predictions.jsonl` | one line per corpus sample and adapter: sample id, label, category, source, artifact type, verdict, predicted category, and what scored it (`nanomind`) |
 | `dvaa-predictions.jsonl` | one line per DVAA scenario: detected or not, attack findings, the verdict for each vulnerable file, and what scored it (`nanomind`) |
 | `summary.json` | detection over the malicious class per adapter and per category, the DVAA-sourced corpus samples, the DVAA scenarios, and what scored the samples per adapter and for DVAA (`nanomindUse`). The adapters that use NanoMind name the model by the `version` in `nanomind-version.json` of the verified model directory, or, when the directory has no version, by its manifest sha256 |
-| `record.json` | the hackmyagent version, tarball integrity and tarball sha256, the dependency lockfile sha256 and the number of packages and files compared with their tarballs (`dependencies`), the DVAA commit, the NanoMind manifest sha256 and file list, the OASB commit and corpus sha256, the other model sources checked, what scored samples over the whole run (`nanomindUse`), and the Node.js version |
+| `record.json` | the hackmyagent version, tarball integrity and tarball sha256, the dependency lockfile sha256 and the number of packages and files compared with their tarballs (`dependencies`), the DVAA commit, the NanoMind manifest sha256 and file list, the OASB commit and corpus sha256, the other model sources checked, what scored samples over the whole run (`nanomindUse`), the Node.js version, each output file as `{ file, sha256, lines }` (`outputs`), and the sha256 of the corpus verdicts and of the DVAA verdicts (`verdictDigest`) |
 
-The record schema is `oasb-pinned-run/v2`. A `oasb-pinned-run/v1` run, such as
-`results/2026-10-10-d8306ef8/`, does not record what scored its samples.
+The record schema is `oasb-pinned-run/v3`. Runs of the earlier schemas stay
+valid and are not rewritten. A `oasb-pinned-run/v2` record, such as the one of
+`results/2026-10-10-2a89ce5d/`, names its output files without a hash and holds
+no `verdictDigest`. A `oasb-pinned-run/v1` run, such as
+`results/2026-10-10-d8306ef8/`, also does not record what scored its samples.
+
+`verdictDigest` holds two sha256 values:
+
+| Field | sha256 over |
+|---|---|
+| `corpus` | one line per line of `corpus-predictions.jsonl`: `adapterId`, `sampleId` and `verdict`, separated by tabs |
+| `dvaa` | one line per line of `dvaa-predictions.jsonl`: `scenario` and `detected` (`true` or `false`), separated by a tab |
+
+The lines are sorted by byte order and each ends with a line feed. The digests
+leave out every other field, so two runs that gave each sample the same verdict
+have equal digests even when their files differ. `lines` in `outputs` is the
+number of line feeds in the file.
+
+### Verify a run
+
+```bash
+npm run verify:run -- results/<dir>
+```
+
+The command recomputes the sha256 and line count of each output file (v3
+records) and both verdict digests (records of any schema) and prints them. It
+exits 1 when one differs from the record, or when an output file is missing or
+a prediction line cannot be read, and 2 when it is not given one directory that
+holds a pinned-run record. It reads only that directory: it scans nothing and
+writes nothing. A v1 or v2 record holds no hash and no digest, so for those runs
+there is nothing to compare the printed digests with, and the command says so.
+
+The record is not signed. A change that also rewrites the hashes and digests in
+`record.json` passes this command; the test below still compares the verdicts
+of runs with equal pins.
 
 The corpus set is the categorized set: malicious samples without an attack
 category are left out. The summary does not compute F1, precision,
@@ -221,8 +254,11 @@ record, the record names the other model sources the run checked before and
 after the scan, every sample was scanned once by every adapter, and every
 count in `summary.json` is the one the two predictions files give. In a
 checkout with full history (not a shallow clone) it checks that the record's
-`oasb.commit` is an ancestor of `HEAD`. For a v2 run it also checks that the `nanomindUse` counts in the summary and the record
-are the sums of the prediction lines, and that no daemon answered. The test
+`oasb.commit` is an ancestor of `HEAD`. For a v2 or v3 run it also checks that the `nanomindUse` counts in the summary and the record
+are the sums of the prediction lines, and that no daemon answered. For a v3 run it checks
+that each output file and both verdict digests match the record. Any two runs
+with equal corpus sha256, hackmyagent integrity, DVAA commit and NanoMind
+manifest sha256 must have equal verdict digests, whatever their schemas. The test
 fails when no committed run says what scored its samples: a run whose schema
 is not v1 and whose record holds `nanomindUse`. It also fails when this page
 or `BENCHMARK-RESULTS.md` does not name the newest run of record (the latest
@@ -267,9 +303,9 @@ checked before the run.
 
 | Code | Meaning |
 |---|---|
-| 0 | the run wrote a new results directory (with `--observe`: no problem found) |
-| 1 | unexpected failure |
-| 2 | refused: an input is unpinned, does not match its pin or is dirty, or the results directory exists. This includes a scanner whose classifier has no `load`, `ensureReady`, `classify` or `onnxSession` member: the harness cannot tell whether the model or the word list scores a sample |
+| 0 | the run wrote a new results directory (with `--observe`: no problem found; with `--verify`, which `npm run verify:run` passes: no mismatch) |
+| 1 | unexpected failure, or `--verify` found a mismatch |
+| 2 | refused: an input is unpinned, does not match its pin or is dirty, or the results directory exists. This includes a scanner whose classifier has no `load`, `ensureReady`, `classify` or `onnxSession` member: the harness cannot tell whether the model or the word list scores a sample. With `--verify`: the directory holds no pinned-run record |
 | 3 | an input changed during the run, or a daemon answered a request during the scan; no results were written. This includes a classifier whose model session after the scan is not the one it loaded when the run started, or that no longer reports its model ready |
 
 ## Development runners

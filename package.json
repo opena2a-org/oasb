@@ -37,6 +37,7 @@
     "test:baseline": "vitest run src/baseline/",
     "test:e2e": "vitest run src/e2e/",
     "test:watch": "vitest",
+    "verify:run": "tsx scripts/run-pinned-benchmark.ts --verify",
     "report": "tsx scripts/generate-report.ts"
   },
   "devDependencies": {

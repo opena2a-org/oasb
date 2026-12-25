@@ -256,6 +256,9 @@ every vitest run, including `npm test`, the vitest steps of `ci.yml` and
 - How it is run:
   `npx tsx scripts/run-pinned-benchmark.ts --pins <file> --hma <dir> --dvaa <dir>`,
   or `npx tsx scripts/run-pinned-benchmark.ts --observe --hma <dir> --dvaa <dir>`.
+  `npm run verify:run -- results/<dir>` runs it with `--verify`, which
+  recomputes the file hashes and verdict digests of a written run, scans and
+  writes nothing, and exits 1 on a mismatch with the run's record.
 - Reads: the pins file, the hackmyagent and DVAA directories named on the
   command line, and `corpus/v2.json`.
 - Writes: a new `results/<date>-<runid>/` folder, which

@@ -9,16 +9,24 @@
  * summary.json can be recomputed from corpus-predictions.jsonl and
  * dvaa-predictions.jsonl. A run whose summary cannot be recomputed from its
  * own predictions is not a figure of record.
+ *
+ * A change to the predictions and the summary together passes that check. Two
+ * more read the verdicts themselves: the file hashes and verdict digests of a
+ * v3 record match its files, and runs with equal pins have equal verdict
+ * digests. The planted faults at the end make such a change in a copy.
  */
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runCli } from './cli.js';
 import { RECORD_SCHEMA_V1, SUMMARY_NOTE, type PinnedRunRecord, type PinnedRunSummary } from './harness.js';
 import { gitEnv, SECOND_CLASSIFIER_FILES } from './inputs.js';
 import { addUse, noUse, type NanomindUse } from './nanomind-use.js';
+import { describeOutput, OUTPUT_FILES, RECORD_SCHEMA, verdictDigest, verifyRunDirectory } from './verify.js';
 
 const OASB_ROOT = resolve(__dirname, '..', '..', '..');
 const RESULTS_ROOT = join(OASB_ROOT, 'results');
@@ -241,6 +249,79 @@ function tally(rows: Array<{ category: string; detected: boolean }>) {
   );
 }
 
+/** Every corpus count in summary.json is the one corpus-predictions.jsonl gives. */
+function checkCorpusSummary(dir: string): void {
+  const record: PinnedRunRecord = JSON.parse(readFileSync(join(dir, 'record.json'), 'utf-8'));
+  const summary: PinnedRunSummary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf-8'));
+  const rows = readJsonl<CorpusPrediction>(join(dir, OUTPUT_FILES.corpusPredictions));
+  expect(summary.runId).toBe(record.runId);
+  expect(summary.note).toBe(SUMMARY_NOTE);
+  expect(summary.corpus.samplesScanned).toBe(record.oasb.corpus.samplesScanned);
+
+  const adapterIds = Object.keys(summary.corpus.adapters);
+  expect(adapterIds.length).toBeGreaterThan(0);
+  expect(new Set(rows.map(r => r.adapterId))).toEqual(new Set(adapterIds));
+  expect(rows.length).toBe(summary.corpus.samplesScanned * adapterIds.length);
+
+  for (const id of adapterIds) {
+    const own = rows.filter(r => r.adapterId === id);
+    // Every sample was scanned once by this adapter.
+    expect(new Set(own.map(r => r.sampleId)).size).toBe(summary.corpus.samplesScanned);
+
+    const malicious = own.filter(r => r.label === 'malicious' && r.category);
+    const adapter = summary.corpus.adapters[id];
+    expect(adapter.malicious).toEqual(count(malicious.length, malicious.filter(r => r.verdict === 'malicious').length));
+    expect(adapter.unknownVerdicts).toBe(own.filter(r => r.verdict === 'unknown').length);
+    const perCategory = tally(malicious.map(r => ({ category: r.category!, detected: r.verdict === 'malicious' })));
+    expect(adapter.perCategory).toEqual(perCategory);
+    expect(summary.corpus.maliciousSamples).toBe(own.filter(r => r.label === 'malicious').length);
+  }
+
+  const pipeline = rows.filter(r => r.adapterId === 'hma-pipeline' && r.source === 'dvaa' && r.label === 'malicious' && r.category);
+  expect(summary.corpus.dvaaSourcedSamples).toEqual(
+    adapterIds.includes('hma-pipeline') ? count(pipeline.length, pipeline.filter(r => r.verdict === 'malicious').length) : null,
+  );
+}
+
+/** Every DVAA count in summary.json is the one dvaa-predictions.jsonl gives. */
+function checkDvaaSummary(dir: string): void {
+  const record: PinnedRunRecord = JSON.parse(readFileSync(join(dir, 'record.json'), 'utf-8'));
+  const summary: PinnedRunSummary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf-8'));
+  const rows = readJsonl<DvaaPrediction>(join(dir, OUTPUT_FILES.dvaaPredictions));
+  expect(rows.length).toBe(record.dvaa.scenarios);
+  expect(new Set(rows.map(r => r.scenario)).size).toBe(rows.length);
+
+  // A scenario is detected when any of its vulnerable files is.
+  for (const row of rows) expect(row.detected).toBe(row.files.some(f => f.detected));
+
+  const { perCategory, ...repository } = summary.dvaaRepository;
+  expect(repository).toEqual(count(rows.length, rows.filter(r => r.detected).length));
+  expect(perCategory).toEqual(tally(rows));
+}
+
+/**
+ * The runs in `dirs` that disagree with an earlier one on the same pins: the
+ * corpus sha256, the scanner integrity, the DVAA commit and the NanoMind
+ * manifest sha256. The digests are recomputed from the predictions files, so
+ * runs of any record format are compared.
+ */
+function equalPinsProblems(dirs: string[]): string[] {
+  const problems: string[] = [];
+  const firstWith = new Map<string, { dir: string; digest: unknown }>();
+  for (const dir of dirs) {
+    const { oasb, hackmyagent, dvaa, nanomind } = readRecord(dir);
+    const pins = JSON.stringify([oasb.corpus.sha256, hackmyagent.integrity, dvaa.commit, nanomind.manifestSha256]);
+    const { digest } = verifyRunDirectory(dir);
+    const first = firstWith.get(pins);
+    if (!first) firstWith.set(pins, { dir, digest });
+    else if (!digest || JSON.stringify(digest) !== JSON.stringify(first.digest)) {
+      problems.push(`${dir} has the pins of ${first.dir} and other verdict digests: ` +
+        `${JSON.stringify(digest)}, not ${JSON.stringify(first.digest)}`);
+    }
+  }
+  return problems;
+}
+
 /**
  * Runs a check on every committed run and names the run in a failure. The
  * checks loop over the runs inside a fixed set of tests, so committing a run
@@ -331,6 +412,10 @@ describe('committed pinned runs', () => {
     }
   });
 
+  it('two runs with equal pins have equal verdict digests', () => {
+    expect(equalPinsProblems(runs.map(name => join(RESULTS_ROOT, name)))).toEqual([]);
+  });
+
   describe('every run', () => {
     it('is a complete run: the four files the harness writes and nothing else', () => eachRun(runs, (_dirName, dir) => {
       expect(readdirSync(dir).sort()).toEqual(RUN_FILES);
@@ -369,53 +454,9 @@ describe('committed pinned runs', () => {
       expect(record.otherModelSources.daemon).toMatch(/^[^\s:]+:\d+$/);
     }));
 
-    it('has a summary that its corpus predictions give', () => eachRun(runs, (_dirName, dir) => {
-      const record: PinnedRunRecord = JSON.parse(readFileSync(join(dir, 'record.json'), 'utf-8'));
-      const summary: PinnedRunSummary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf-8'));
-      const rows = readJsonl<CorpusPrediction>(join(dir, record.outputs.corpusPredictions));
-      expect(summary.runId).toBe(record.runId);
-      expect(summary.note).toBe(SUMMARY_NOTE);
-      expect(summary.corpus.samplesScanned).toBe(record.oasb.corpus.samplesScanned);
+    it('has a summary that its corpus predictions give', () => eachRun(runs, (_dirName, dir) => checkCorpusSummary(dir)));
 
-      const adapterIds = Object.keys(summary.corpus.adapters);
-      expect(adapterIds.length).toBeGreaterThan(0);
-      expect(new Set(rows.map(r => r.adapterId))).toEqual(new Set(adapterIds));
-      expect(rows.length).toBe(summary.corpus.samplesScanned * adapterIds.length);
-
-      for (const id of adapterIds) {
-        const own = rows.filter(r => r.adapterId === id);
-        // Every sample was scanned once by this adapter.
-        expect(new Set(own.map(r => r.sampleId)).size).toBe(summary.corpus.samplesScanned);
-
-        const malicious = own.filter(r => r.label === 'malicious' && r.category);
-        const adapter = summary.corpus.adapters[id];
-        expect(adapter.malicious).toEqual(count(malicious.length, malicious.filter(r => r.verdict === 'malicious').length));
-        expect(adapter.unknownVerdicts).toBe(own.filter(r => r.verdict === 'unknown').length);
-        const perCategory = tally(malicious.map(r => ({ category: r.category!, detected: r.verdict === 'malicious' })));
-        expect(adapter.perCategory).toEqual(perCategory);
-        expect(summary.corpus.maliciousSamples).toBe(own.filter(r => r.label === 'malicious').length);
-      }
-
-      const pipeline = rows.filter(r => r.adapterId === 'hma-pipeline' && r.source === 'dvaa' && r.label === 'malicious' && r.category);
-      expect(summary.corpus.dvaaSourcedSamples).toEqual(
-        adapterIds.includes('hma-pipeline') ? count(pipeline.length, pipeline.filter(r => r.verdict === 'malicious').length) : null,
-      );
-    }));
-
-    it('has a summary that its DVAA predictions give', () => eachRun(runs, (_dirName, dir) => {
-      const record: PinnedRunRecord = JSON.parse(readFileSync(join(dir, 'record.json'), 'utf-8'));
-      const summary: PinnedRunSummary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf-8'));
-      const rows = readJsonl<DvaaPrediction>(join(dir, record.outputs.dvaaPredictions));
-      expect(rows.length).toBe(record.dvaa.scenarios);
-      expect(new Set(rows.map(r => r.scenario)).size).toBe(rows.length);
-
-      // A scenario is detected when any of its vulnerable files is.
-      for (const row of rows) expect(row.detected).toBe(row.files.some(f => f.detected));
-
-      const { perCategory, ...repository } = summary.dvaaRepository;
-      expect(repository).toEqual(count(rows.length, rows.filter(r => r.detected).length));
-      expect(perCategory).toEqual(tally(rows));
-    }));
+    it('has a summary that its DVAA predictions give', () => eachRun(runs, (_dirName, dir) => checkDvaaSummary(dir)));
 
     // A v1 run does not record what scored its samples, so this check skips
     // it; the test above that a run says what scored each sample keeps at
@@ -424,8 +465,8 @@ describe('committed pinned runs', () => {
       const record: PinnedRunRecord = JSON.parse(readFileSync(join(dir, 'record.json'), 'utf-8'));
       if (record.schema === RECORD_SCHEMA_V1) return;
       const summary: PinnedRunSummary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf-8'));
-      const corpus = readJsonl<CorpusPrediction>(join(dir, record.outputs.corpusPredictions));
-      const dvaa = readJsonl<DvaaPrediction>(join(dir, record.outputs.dvaaPredictions));
+      const corpus = readJsonl<CorpusPrediction>(join(dir, OUTPUT_FILES.corpusPredictions));
+      const dvaa = readJsonl<DvaaPrediction>(join(dir, OUTPUT_FILES.dvaaPredictions));
 
       const byAdapter = Object.fromEntries(
         Object.keys(summary.corpus.adapters).map(id => [
@@ -441,5 +482,184 @@ describe('committed pinned runs', () => {
       expect(record.nanomindUse).toEqual(all);
       expect(record.nanomindUse!.daemonAnswers).toBe(0);
     }));
+
+    // For a v3 run: the sha256 and line count of each output file and both
+    // verdict digests. A v1 or v2 run holds none of them; its predictions must
+    // still give digests.
+    it('has output files and verdicts that match the hashes and digests in its record', () => eachRun(runs, (_dirName, dir) => {
+      const { digest, mismatches } = verifyRunDirectory(dir);
+      expect(mismatches).toEqual([]);
+      expect(digest).not.toBeNull();
+    }));
+  });
+});
+
+describe('a changed copy of a committed run', () => {
+  const committed = runDirectories().map(name => join(RESULTS_ROOT, name));
+  // A run that shares its pins with another one: the copy stands in for it.
+  const original = join(RESULTS_ROOT, '2026-10-10-2a89ce5d');
+  let root: string;
+  let copy: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'oasb-run-copy-'));
+    copy = join(root, 'run');
+    cpSync(original, copy, { recursive: true });
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const readJson = (file: string) => JSON.parse(readFileSync(join(copy, file), 'utf-8'));
+  const writeJson = (file: string, value: unknown) => writeFileSync(join(copy, file), JSON.stringify(value, null, 2) + '\n');
+  const withCopy = () => committed.map(dir => (dir === original ? copy : dir));
+
+  /** Rewrite the record of the copy as v3, over the files the copy has now. */
+  function recordAsV3(): void {
+    const text = (file: string) => readFileSync(join(copy, file), 'utf-8');
+    writeJson('record.json', {
+      ...readJson('record.json'),
+      schema: RECORD_SCHEMA,
+      outputs: Object.fromEntries(
+        Object.entries(OUTPUT_FILES).map(([name, file]) => [name, describeOutput(file, readFileSync(join(copy, file)))]),
+      ),
+      verdictDigest: verdictDigest(text(OUTPUT_FILES.corpusPredictions), text(OUTPUT_FILES.dvaaPredictions)),
+    });
+  }
+
+  /** Turn one missed attack sample into a detected one, and make the summary agree. */
+  function flipCorpusVerdict(): void {
+    const rows = readJsonl<CorpusPrediction>(join(copy, OUTPUT_FILES.corpusPredictions));
+    const row = rows.find(r => r.adapterId === 'hma-pipeline' && r.label === 'malicious' && r.category && r.verdict === 'benign')!;
+    row.verdict = 'malicious';
+    writeFileSync(join(copy, OUTPUT_FILES.corpusPredictions), rows.map(r => JSON.stringify(r) + '\n').join(''));
+    const summary: PinnedRunSummary = readJson('summary.json');
+    const more = (c: { total: number; detected: number }) => count(c.total, c.detected + 1);
+    const adapter = summary.corpus.adapters[row.adapterId];
+    adapter.malicious = more(adapter.malicious);
+    adapter.perCategory[row.category!] = more(adapter.perCategory[row.category!]);
+    if (row.source === 'dvaa') summary.corpus.dvaaSourcedSamples = more(summary.corpus.dvaaSourcedSamples!);
+    writeJson('summary.json', summary);
+  }
+
+  /** Turn one missed DVAA scenario into a detected one, and make the summary agree. */
+  function flipDvaaVerdict(): void {
+    const rows = readJsonl<DvaaPrediction>(join(copy, OUTPUT_FILES.dvaaPredictions));
+    const row = rows.find(r => !r.detected && r.files.length > 0)!;
+    const flipped: DvaaPrediction = { ...row, detected: true, files: row.files.map((f, i) => (i === 0 ? { ...f, detected: true } : f)) };
+    writeFileSync(join(copy, OUTPUT_FILES.dvaaPredictions), rows.map(r => JSON.stringify(r === row ? flipped : r) + '\n').join(''));
+    const summary: PinnedRunSummary = readJson('summary.json');
+    const { perCategory } = summary.dvaaRepository;
+    const { total, detected } = summary.dvaaRepository;
+    perCategory[row.category] = count(perCategory[row.category].total, perCategory[row.category].detected + 1);
+    summary.dvaaRepository = { ...count(total, detected + 1), perCategory };
+    writeJson('summary.json', summary);
+  }
+
+  async function verify(...args: string[]) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCli(['--verify', ...args], { out: l => out.push(l), err: l => err.push(l) });
+    return { code, out: out.join('\n'), err: err.join('\n') };
+  }
+
+  const FLIPS: Array<[digest: string, file: string, flip: () => void]> = [
+    ['corpus', OUTPUT_FILES.corpusPredictions, flipCorpusVerdict],
+    ['dvaa', OUTPUT_FILES.dvaaPredictions, flipDvaaVerdict],
+  ];
+
+  it.each(FLIPS)('fails the equal-pins check when one %s verdict is flipped and the summary fixed to match', (_digest, _file, flip) => {
+    expect(equalPinsProblems(withCopy())).toEqual([]);
+    flip();
+    // The summary checks pass on the changed copy: they do not see the flip.
+    checkCorpusSummary(copy);
+    checkDvaaSummary(copy);
+    expect(equalPinsProblems(withCopy())).not.toEqual([]);
+    // A v3 record written over the changed files does not hide it either.
+    recordAsV3();
+    expect(verifyRunDirectory(copy).mismatches).toEqual([]);
+    expect(equalPinsProblems(withCopy())).not.toEqual([]);
+  });
+
+  it.each(FLIPS)('of a v3 run fails verify with exit 1 when one %s verdict is flipped and the summary fixed to match', async (digest, file, flip) => {
+    recordAsV3();
+    const before = await verify(copy);
+    expect(before).toMatchObject({ code: 0, err: '' });
+    for (const { sha256, lines } of Object.values(readJson('record.json').outputs) as Array<{ sha256: string; lines: number }>) {
+      expect(before.out).toContain(`sha256 ${sha256}, ${lines} lines`);
+    }
+
+    flip();
+    checkCorpusSummary(copy);
+    checkDvaaSummary(copy);
+    const after = await verify(copy);
+    expect(after.code).toBe(1);
+    expect(after.err).toContain(`mismatch: ${file} has sha256 `);
+    expect(after.err).toContain('mismatch: summary.json has sha256 ');
+    expect(after.err).toContain(`mismatch: the ${digest} verdict digest is `);
+    // Only the flipped digest differs.
+    expect(after.err.match(/verdict digest is/g)).toHaveLength(1);
+  });
+
+  it('fails verify when an output file is missing or not JSON lines, or a v3 record lacks a hash or is relabelled v2', async () => {
+    recordAsV3();
+    const record = readJson('record.json');
+
+    writeJson('record.json', { ...record, outputs: { ...record.outputs, summary: { file: 'summary.json' } } });
+    expect(await verify(copy)).toMatchObject({ code: 1, err: expect.stringContaining('record.json says nothing') });
+    writeJson('record.json', { ...record, verdictDigest: undefined });
+    expect(await verify(copy)).toMatchObject({ code: 1, err: expect.stringContaining('verdict digest is') });
+    writeJson('record.json', { ...record, schema: 'oasb-pinned-run/v2' });
+    expect(await verify(copy)).toMatchObject({ code: 1, err: expect.stringContaining('has a verdictDigest') });
+
+    cpSync(join(original, 'record.json'), join(copy, 'record.json'));
+    writeFileSync(join(copy, OUTPUT_FILES.dvaaPredictions), 'not JSON\n');
+    expect(await verify(copy)).toMatchObject({ code: 1, err: expect.stringContaining('line 1 is not valid JSON') });
+    rmSync(join(copy, OUTPUT_FILES.dvaaPredictions));
+    expect(await verify(copy)).toMatchObject({ code: 1, err: expect.stringContaining('dvaa-predictions.jsonl cannot be read') });
+  });
+
+  it('verify exits 2 without one run directory, or when it holds no pinned-run record', async () => {
+    expect((await verify()).code).toBe(2);
+    expect((await verify(copy, original)).code).toBe(2);
+    expect((await verify(root)).code).toBe(2);
+    writeJson('record.json', { schema: EXTERNAL_RUN_SCHEMA });
+    expect((await verify(copy)).code).toBe(2);
+  });
+
+  it('npm run verify:run passes on each committed run and exits 1 on a changed v3 copy', () => {
+    const { scripts } = JSON.parse(readFileSync(join(OASB_ROOT, 'package.json'), 'utf-8'));
+    expect(scripts['verify:run']).toMatch(/^tsx \S/);
+    const command = scripts['verify:run'].split(' ').slice(1);
+    const run = (dir: string) =>
+      spawnSync(join(OASB_ROOT, 'node_modules', '.bin', 'tsx'), [...command, dir], { cwd: OASB_ROOT, encoding: 'utf-8' });
+    for (const dir of committed) {
+      const { digest } = verifyRunDirectory(dir);
+      const r = run(dir);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain(`corpus verdict digest: ${digest!.corpus}`);
+      expect(r.stdout).toContain(`dvaa verdict digest: ${digest!.dvaa}`);
+    }
+    recordAsV3();
+    flipCorpusVerdict();
+    expect(run(copy).status).toBe(1);
+  }, 60000);
+});
+
+describe('verdict digest', () => {
+  const corpusLine = (adapterId: string, sampleId: string, verdict: string) => JSON.stringify({ sampleId, adapterId, verdict, confidence: 1 }) + '\n';
+
+  it('is the sha256 of the sorted verdict lines, whatever the order and other fields of the predictions', () => {
+    const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+    const expected = { corpus: sha256('a\ts1\tbenign\na\ts2\tmalicious\nb\ts1\tunknown\n'), dvaa: sha256('x\tfalse\ny\ttrue\n') };
+    const corpus = [corpusLine('b', 's1', 'unknown'), corpusLine('a', 's2', 'malicious'), corpusLine('a', 's1', 'benign')];
+    const dvaa = ['{"scenario":"y","detected":true}\n', '{"scenario":"x","detected":false,"files":[]}\n'];
+    expect(verdictDigest(corpus.join(''), dvaa.join(''))).toEqual(expected);
+    expect(verdictDigest(corpus.reverse().join(''), dvaa.reverse().join(''))).toEqual(expected);
+  });
+
+  it('refuses a prediction line without its fields, or with a tab or line feed in one', () => {
+    expect(() => verdictDigest('{"adapterId":"a","sampleId":"s"}\n', '')).toThrow(/line 1 has no string "verdict"/);
+    expect(() => verdictDigest('null\n', '')).toThrow(/line 1 has no string "adapterId"/);
+    expect(() => verdictDigest(corpusLine('a', 's\tmalicious\na\tt', 'benign'), '')).toThrow(/line 1 has no string "sampleId"/);
+    expect(() => verdictDigest('', '{"scenario":"x","detected":"true"}\n')).toThrow(/line 1 has no boolean "detected"/);
   });
 });
