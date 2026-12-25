@@ -25,17 +25,27 @@
 //   3. compares the projection with bin/oasb-1-checklist.json byte for byte,
 //      and names the line and column of the first difference;
 //   4. fails when the page asks no question of a control, or names a release
-//      of hackmyagent other than the pinned one.
+//      of hackmyagent other than the pinned one;
+//   5. reads, again as data, the ids the release gives its checks, families
+//      and attack payloads, and compares them byte for byte with
+//      src/benchmark/hma-ids.json, the file the typed references of
+//      src/benchmark/controls.ts are held to
+//      (scripts/benchmark-references.test.mjs). The checks are the keys of
+//      TAXONOMY_MAP in dist/hardening/taxonomy.js and the families its
+//      values, the attack classes. The payloads are the `id` of each entry
+//      of the list a module of dist/attack/payloads/ exports, written with
+//      the prefix ATK-, as payloadRef() describes.
 //
 // --write writes the projection to bin/oasb-1-checklist.json in place of
-// step 3. After a change of the pin in VENDOR.json, it writes the controls of
-// the new release; the page is then changed to match, which
-// scripts/oasb-1-checklist.test.mjs checks.
+// step 3, and the ids to src/benchmark/hma-ids.json in place of the
+// comparison of step 5. After a change of the pin in VENDOR.json, it writes
+// the controls and the ids of the new release; the page is then changed to
+// match, which scripts/oasb-1-checklist.test.mjs checks.
 //
 // Usage: node scripts/check-vendor.mjs [--write] [--tarball <file>] [path/to/repo]
-// Exit code 0 when step 4 finds nothing and bin/oasb-1-checklist.json is the
-// projection, or with --write has been written with it (and for --help); 1
-// otherwise. scripts/check-vendor.test.mjs runs it in npm run test:scripts,
+// Exit code 0 when step 4 finds nothing and bin/oasb-1-checklist.json and
+// src/benchmark/hma-ids.json are what the release gives, or with --write have
+// been written with it (and for --help); 1 otherwise. scripts/check-vendor.test.mjs runs it in npm run test:scripts,
 // which npm test runs first.
 
 import { spawnSync } from 'node:child_process';
@@ -54,6 +64,14 @@ export const PAGE = 'docs/oasb-1-checklist.md';
 /** The catalogue module and the manifest, as paths in the npm tarball. */
 export const CATALOGUE = 'package/dist/benchmarks/oasb-1.js';
 export const MANIFEST = 'package/package.json';
+/** The file that holds the ids of the release's checks, families and payloads. */
+export const IDS = 'src/benchmark/hma-ids.json';
+/** The module that maps each check id to its family, as a path in the npm tarball. */
+export const TAXONOMY = 'package/dist/hardening/taxonomy.js';
+/** The folder of the attack payload modules, as a path in the npm tarball. */
+export const PAYLOADS = 'package/dist/attack/payloads/';
+/** The prefix of a payload id; payloadRef() says why the id file adds it. */
+export const PAYLOAD_PREFIX = 'ATK-';
 
 /** The names the checklist gives the levels of OASB-1. */
 export const LEVELS = [
@@ -129,19 +147,28 @@ export function member(path, name) {
   return r.stdout;
 }
 
+/** The typescript package, whose parser reads the modules of the release. */
+function parser() {
+  try {
+    return createRequire(import.meta.url)('typescript');
+  } catch (err) {
+    throw new Error(`the check reads the modules of the release with the parser of the typescript package, which npm ci installs: ${err.message}`);
+  }
+}
+
 /** The exports of the catalogue module the check reads. */
 const EXPORTS = ['OASB_1_NAME', 'OASB_1_VERSION', 'OASB_1_CATEGORIES'];
 
 /**
- * The value of the expression `node` of the parsed catalogue module `file`,
- * which must be a literal: a string, a number, true, false, null, or an
- * array or object of literals whose keys are names or strings. Throws on any
- * other expression, naming its line.
+ * The value of the expression `node` of the parsed module `file`, which
+ * must be a literal: a string, a number, true, false, null, or an array or
+ * object of literals whose keys are names or strings. Throws on any other
+ * expression, naming its line and `what`, the module.
  */
-function literal(ts, file, node) {
+function literal(ts, file, node, what = 'the catalogue module') {
   const refuse = (at) => {
     const { line } = file.getLineAndCharacterOfPosition(at.getStart(file));
-    return new Error(`the catalogue module: line ${line + 1} holds ${ts.SyntaxKind[at.kind]}, not a literal`);
+    return new Error(`${what}: line ${line + 1} holds ${ts.SyntaxKind[at.kind]}, not a literal`);
   };
   switch (node.kind) {
     case ts.SyntaxKind.StringLiteral:
@@ -156,7 +183,7 @@ function literal(ts, file, node) {
     case ts.SyntaxKind.NullKeyword:
       return null;
     case ts.SyntaxKind.ArrayLiteralExpression:
-      return node.elements.map((element) => literal(ts, file, element));
+      return node.elements.map((element) => literal(ts, file, element, what));
     case ts.SyntaxKind.ObjectLiteralExpression: {
       const value = {};
       for (const property of node.properties) {
@@ -164,7 +191,7 @@ function literal(ts, file, node) {
           throw refuse(property);
         }
         // defineProperty, so that a key named __proto__ is a key like another.
-        const entry = { value: literal(ts, file, property.initializer), enumerable: true, writable: true, configurable: true };
+        const entry = { value: literal(ts, file, property.initializer, what), enumerable: true, writable: true, configurable: true };
         Object.defineProperty(value, property.name.text, entry);
       }
       return value;
@@ -186,12 +213,7 @@ function literal(ts, file, node) {
  * literal or has another shape.
  */
 export function loadCatalogue(source) {
-  let ts;
-  try {
-    ts = createRequire(import.meta.url)('typescript');
-  } catch (err) {
-    throw new Error(`the check reads the catalogue module with the parser of the typescript package, which npm ci installs: ${err.message}`);
-  }
+  const ts = parser();
   const file = ts.createSourceFile(CATALOGUE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const values = new Map();
   for (const statement of file.statements) {
@@ -224,6 +246,115 @@ export function loadCatalogue(source) {
     }
   }
   return catalogue;
+}
+
+/** The paths of the files in the gzipped tarball at `path`. */
+export function members(path) {
+  const r = spawnSync('tar', ['-tzf', path], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`the files of the tarball could not be listed: ${r.error ? r.error.message : errorLine(r.stderr)}`);
+  return r.stdout.split('\n').filter((name) => name !== '');
+}
+
+/**
+ * The map from check id to family that `source`, the text of the taxonomy
+ * module, declares as `const TAXONOMY_MAP = <literal>;` at its top level.
+ * None of the module runs. Throws when the map is not declared once, is not
+ * a literal, is empty, or holds a value that is not a family name.
+ */
+export function loadTaxonomy(source) {
+  const ts = parser();
+  const file = ts.createSourceFile(TAXONOMY, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const found = [];
+  for (const statement of file.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.name.text === 'TAXONOMY_MAP') found.push(declaration);
+    }
+  }
+  if (found.length !== 1) throw new Error(`the taxonomy module declares TAXONOMY_MAP ${found.length} times, not once`);
+  if (!found[0].initializer || !ts.isObjectLiteralExpression(found[0].initializer)) throw new Error('the taxonomy module: TAXONOMY_MAP is not an object literal');
+  const map = literal(ts, file, found[0].initializer, 'the taxonomy module');
+  const entries = Object.entries(map);
+  if (entries.length === 0) throw new Error('the taxonomy module: TAXONOMY_MAP is empty');
+  for (const [check, family] of entries) {
+    if (check === '' || typeof family !== 'string' || family === '') {
+      throw new Error(`the taxonomy module: TAXONOMY_MAP gives check ${JSON.stringify(check)} the family ${JSON.stringify(family)}`);
+    }
+  }
+  return map;
+}
+
+/**
+ * The ids of the payloads that `source`, the text of the payload module
+ * `name`, exports: the `id` of each entry of the list it assigns as
+ * `exports.<NAME>_PAYLOADS = [...]` at its top level. None of the module
+ * runs, and only the ids are read; the other members of an entry, which
+ * hold regular expressions, are passed over. Throws when the module assigns
+ * no such list, or an entry is not an object with an `id` that is a string
+ * literal.
+ */
+export function loadPayloadIds(source, name) {
+  const ts = parser();
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+  const ids = [];
+  let lists = 0;
+  for (const statement of file.statements) {
+    const assignment = ts.isExpressionStatement(statement) ? statement.expression : null;
+    if (!assignment || !ts.isBinaryExpression(assignment) || assignment.operatorToken.kind !== ts.SyntaxKind.EqualsToken) continue;
+    const { left, right } = assignment;
+    if (!ts.isPropertyAccessExpression(left) || !ts.isIdentifier(left.expression) || left.expression.text !== 'exports') continue;
+    if (!left.name.text.endsWith('_PAYLOADS') || !ts.isArrayLiteralExpression(right)) continue;
+    lists++;
+    for (const element of right.elements) {
+      const id = ts.isObjectLiteralExpression(element)
+        ? element.properties.find((p) => ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === 'id')
+        : undefined;
+      if (!id || !(ts.isStringLiteral(id.initializer) || ts.isNoSubstitutionTemplateLiteral(id.initializer)) || id.initializer.text === '') {
+        throw new Error(`the payload module ${name}: line ${lineOf(element)} is not a payload with an id that is a string literal`);
+      }
+      ids.push(id.initializer.text);
+    }
+  }
+  if (lists === 0) throw new Error(`the payload module ${name} assigns no list to an export named <NAME>_PAYLOADS`);
+  return ids;
+}
+
+/**
+ * The id of the payload `id` as the id file and a reference of kind
+ * `hma-payload` write it: with the prefix ATK-. The scanner's source gives
+ * each payload its id in that form, ATK-PEI-001, and resolves the id without
+ * the prefix, PEI-001, to the same payload. The modules of the 0.33.2 release
+ * still hold the ids without the prefix, where a payload id such as MCP-001
+ * is also the id of a check. So an id the release writes without the prefix
+ * is written here with it, and an id that has it is left as it is.
+ */
+export function payloadRef(id) {
+  return id.startsWith(PAYLOAD_PREFIX) ? id : `${PAYLOAD_PREFIX}${id}`;
+}
+
+/**
+ * The ids `IDS` holds for the release `release` of hackmyagent: its checks
+ * (the keys of `taxonomy`), its families (the values of `taxonomy`) and its
+ * payloads (`payloadIds`, each as payloadRef() writes it), each list sorted
+ * by code unit and without repeats. Throws when two payloads have one id.
+ */
+export function projectIds(taxonomy, payloadIds, release) {
+  const sorted = (values) => [...new Set(values)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const payloads = payloadIds.map(payloadRef);
+  const twice = payloads.find((id, i) => payloads.indexOf(id) !== i);
+  if (twice !== undefined) throw new Error(`two payloads of hackmyagent ${release} have the id ${twice}`);
+  return {
+    source: `hackmyagent ${release}`,
+    checks: sorted(Object.keys(taxonomy)),
+    families: sorted(Object.values(taxonomy)),
+    payloads: sorted(payloads),
+  };
+}
+
+/** The ids `ids` as `IDS` holds them: JSON indented by two spaces, one id on a line, with a line feed at the end. */
+export function formatIds(ids) {
+  return `${JSON.stringify(ids, null, 2)}\n`;
 }
 
 // A step that runs HackMyAgent: the command of the control takes its place.
@@ -399,9 +530,10 @@ const shown = (line) => (line === undefined ? '(the file has ended)' : JSON.stri
 /**
  * Checks the files of the repository at `root` against the release
  * VENDOR.json pins, read from the tarball `tarballFor(version)` returns.
- * With `write`, writes the projection to bin/oasb-1-checklist.json in place
- * of comparing it. Returns the problems found, the release and the
- * projected checklist. Throws when the release cannot be read.
+ * With `write`, writes the projection to bin/oasb-1-checklist.json and the
+ * ids to src/benchmark/hma-ids.json in place of comparing them. Returns the
+ * problems found, the release, the projected checklist and the ids. Throws
+ * when the release cannot be read.
  */
 export function checkVendor(root, tarballFor, { write = false } = {}) {
   const pin = readVendor(readFileSync(join(root, VENDOR), 'utf8'));
@@ -415,9 +547,17 @@ export function checkVendor(root, tarballFor, { write = false } = {}) {
   const page = readFileSync(join(root, PAGE), 'utf8');
   const list = projectChecklist(loadCatalogue(member(tarball, CATALOGUE)), pin.version, pageQuestions(page));
   const projected = formatChecklist(list);
+  const modules = members(tarball)
+    .filter((name) => name.startsWith(PAYLOADS) && /^[^/]+\.js$/.test(name.slice(PAYLOADS.length)) && name !== `${PAYLOADS}index.js`)
+    .sort();
+  if (modules.length === 0) throw new Error(`the tarball holds no payload module under ${PAYLOADS}`);
+  const payloadIds = modules.flatMap((name) => loadPayloadIds(member(tarball, name), name.slice('package/'.length)));
+  const ids = projectIds(loadTaxonomy(member(tarball, TAXONOMY)), payloadIds, pin.version);
+  const idText = formatIds(ids);
   const problems = [];
   if (write) {
     writeFileSync(join(root, COPY), projected);
+    writeFileSync(join(root, IDS), idText);
   } else {
     const diff = firstDifference(readFileSync(join(root, COPY), 'utf8'), projected);
     if (diff) {
@@ -430,6 +570,17 @@ export function checkVendor(root, tarballFor, { write = false } = {}) {
         ].join('\n'),
       );
     }
+    const idDiff = firstDifference(readFileSync(join(root, IDS), 'utf8'), idText);
+    if (idDiff) {
+      problems.push(
+        [
+          `${IDS} does not hold the check ids, families and payload ids of ${release}, the release ${VENDOR} pins. The first difference is at line ${idDiff.line}, column ${idDiff.column}:`,
+          `  ${IDS}: ${shown(idDiff.copy)}`,
+          `  the release: ${shown(idDiff.projected)}`,
+          `  node scripts/check-vendor.mjs --write writes the ids of the release to ${IDS}.`,
+        ].join('\n'),
+      );
+    }
   }
   for (const c of list.controls) {
     if (c.question === '') problems.push(`${PAGE} asks no question of control ${c.id}: it has no "${ASK.trim()}" line under the heading of the control`);
@@ -439,7 +590,7 @@ export function checkVendor(root, tarballFor, { write = false } = {}) {
   for (const version of named) {
     if (version !== pin.version) problems.push(`${PAGE} names hackmyagent ${version}, not ${release}, the release ${VENDOR} pins`);
   }
-  return { problems, release, list };
+  return { problems, release, list, ids };
 }
 
 /** Runs the check with the command-line arguments `args`, and returns its exit code. */
@@ -467,8 +618,12 @@ export function main(args) {
   const root = resolve(paths[0] ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
   const dir = mkdtempSync(join(tmpdir(), 'oasb-vendor-'));
   try {
-    const { problems, release, list } = checkVendor(root, (version) => tarball ?? pack(version, dir), { write });
-    if (write) console.log(`Wrote ${COPY}: the projection of the OASB-1 catalogue in ${release}, ${list.controls.length} controls`);
+    const { problems, release, list, ids } = checkVendor(root, (version) => tarball ?? pack(version, dir), { write });
+    const counted = `${ids.checks.length} checks, ${ids.families.length} families, ${ids.payloads.length} payloads`;
+    if (write) {
+      console.log(`Wrote ${COPY}: the projection of the OASB-1 catalogue in ${release}, ${list.controls.length} controls`);
+      console.log(`Wrote ${IDS}: the check ids, families and payload ids of ${release}, ${counted}`);
+    }
     if (problems.length > 0) {
       for (const p of problems) console.error(`FAIL ${p}`);
       console.error(`${problems.length} vendored catalogue problem${problems.length === 1 ? '' : 's'}`);
@@ -476,6 +631,7 @@ export function main(args) {
     }
     if (!write) {
       console.log(`${COPY} is the projection of the OASB-1 catalogue in ${release}, the release ${VENDOR} pins, byte for byte: ${list.controls.length} controls`);
+      console.log(`${IDS} holds the check ids, families and payload ids of ${release}, byte for byte: ${counted}`);
     }
     return 0;
   } catch (err) {
