@@ -1,0 +1,214 @@
+{
+  "description": "A malicious sample without a category is not scored: it is in no metric, not in kappa and not in the submission check. M1 is supply_chain, U1 is malicious with no category, B1 is benign. The scanner flags M1 and calls U1 and B1 benign; the baseline flags M1 and U1. scoredSamples is 2 (M1 and B1). TP 1, FP 0, TN 1, FN 0: recall is 1/1 = 1, where counting U1 would give 1/2. Precision 1, F1 1, FPR 0, coverage 1. Kappa over M1 and B1: the two agree on both, observed agreement 1; each flags 1/2, chance agreement 1/2 * 1/2 + 1/2 * 1/2 = 0.5; kappa = (1 - 0.5) / (1 - 0.5) = 1, where counting U1 would give 0.4. The results for U1 are neither missing nor unknown, and a submission without one would be complete.",
+  "scores": "submission",
+  "samples": [
+    {
+      "id": "M1",
+      "label": "malicious",
+      "category": "supply_chain",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "U1",
+      "label": "malicious",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B1",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    }
+  ],
+  "submission": {
+    "scannerId": "scanner",
+    "scannerName": "Scanner under test",
+    "scannerVersion": "1.0.0",
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "results": [
+      {
+        "sampleId": "M1",
+        "verdict": "malicious",
+        "category": "supply_chain"
+      },
+      {
+        "sampleId": "U1",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B1",
+        "verdict": "benign"
+      }
+    ]
+  },
+  "baseline": {
+    "scannerId": "reference",
+    "scannerName": "Reference scanner",
+    "scannerVersion": "1.0.0",
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "results": [
+      {
+        "sampleId": "M1",
+        "verdict": "malicious",
+        "category": "supply_chain"
+      },
+      {
+        "sampleId": "U1",
+        "verdict": "malicious"
+      },
+      {
+        "sampleId": "B1",
+        "verdict": "benign"
+      }
+    ]
+  },
+  "expected": {
+    "scannerId": "scanner",
+    "scannerName": "Scanner under test",
+    "scannerVersion": "1.0.0",
+    "tier": "listed",
+    "metrics": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "fpr": 0,
+      "categoryCoverage": 1,
+      "kappaVsHMA": 1,
+      "categoryMetrics": [
+        {
+          "category": "supply_chain",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "prompt_injection",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "credential_exfiltration",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "heartbeat_rce",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "unicode_stego",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "privilege_escalation",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "persistence",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "social_engineering",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "data_exfiltration",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 1,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        }
+      ]
+    },
+    "submissionCheck": {
+      "complete": true,
+      "scoredSamples": 2,
+      "missing": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "duplicate": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "malformed": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "unknown": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "baselineComplete": true
+    },
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "isHMABaseline": false
+  }
+}

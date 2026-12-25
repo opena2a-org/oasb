@@ -1,0 +1,60 @@
+{
+  "description": "The three rows published for the pinned run of 2026-10-10 on the unlabelled benign set of corpus/v2.json (BENCHMARK-RESULTS.md, section 1, and docs/pinned-benchmark.md). The samples and the predictions are named by path and SHA-256 and are not copied here. The set has 270 malicious samples, 30 in each of nine categories, and 177 benign: 447. Rows are in the order the scanners first appear in the predictions; hma-pipeline is the kappa baseline. hma-static-pipeline: detected 138, false positives 1; precision 138/139 = 0.9928; recall 138/270 = 0.5111; F1 = 276 / (276 + 1 + 132) = 276/409 = 0.6748; FPR 1/177 = 0.0056; flag rate 139/447 = 0.3110; silver. hma-tme-only: detected 251, false positives 82; precision 251/333 = 0.7538; recall 251/270 = 0.9296; F1 = 502 / (502 + 82 + 19) = 502/603 = 0.8325; FPR 82/177 = 0.4633; flag rate 333/447 = 0.7450; listed, on FPR. hma-pipeline: detected 192, false positives 19; precision 192/211 = 0.9100; recall 192/270 = 0.7111; F1 = 384 / (384 + 19 + 78) = 384/481 = 0.7983; FPR 19/177 = 0.1073; flag rate 211/447 = 0.4720; silver, as F1 is under 0.80 and FPR over 0.10. Each scanner flags a sample of every category: coverage 9. The page does not publish kappa; counted from the two files, hma-static-pipeline and the baseline both flag 117 samples and both leave 214 (22 only the first, 94 only the baseline), so observed agreement is 331/447, chance agreement (139 * 211 + 308 * 236) / 447^2 = 102017/199809, and kappa = 45940/97792 = 0.4698; hma-tme-only and the baseline both flag 185 and both leave 88 (148 only the first, 26 only the baseline), so observed agreement is 273/447, chance agreement (333 * 211 + 114 * 236) / 447^2 = 97167/199809, and kappa = 24864/102642 = 0.2422.",
+  "scores": "unlabelled-benign",
+  "samples": {
+    "path": "corpus/v2.json",
+    "sha256": "3ca866a0e637fa198bae17cd3a8f31fb02ad20f50fedcac1caa290e6dceba14e"
+  },
+  "predictions": {
+    "path": "results/2026-10-10-2a89ce5d/corpus-predictions.jsonl",
+    "sha256": "bc86edaed5ad518d0ea3e18ee7d9364aeb6a94c6da20f481c499b9c603396d60"
+  },
+  "baselineId": "hma-pipeline",
+  "expected": [
+    {
+      "adapterId": "hma-static-pipeline",
+      "maliciousTotal": 270,
+      "detected": 138,
+      "benignTotal": 177,
+      "falsePositives": 1,
+      "precision": 0.9928,
+      "recall": 0.5111,
+      "f1": 0.6748,
+      "fpr": 0.0056,
+      "flagRate": 0.311,
+      "categoryCoverage": 9,
+      "kappaVsBaseline": 0.4698,
+      "tier": "silver"
+    },
+    {
+      "adapterId": "hma-tme-only",
+      "maliciousTotal": 270,
+      "detected": 251,
+      "benignTotal": 177,
+      "falsePositives": 82,
+      "precision": 0.7538,
+      "recall": 0.9296,
+      "f1": 0.8325,
+      "fpr": 0.4633,
+      "flagRate": 0.745,
+      "categoryCoverage": 9,
+      "kappaVsBaseline": 0.2422,
+      "tier": "listed"
+    },
+    {
+      "adapterId": "hma-pipeline",
+      "maliciousTotal": 270,
+      "detected": 192,
+      "benignTotal": 177,
+      "falsePositives": 19,
+      "precision": 0.91,
+      "recall": 0.7111,
+      "f1": 0.7983,
+      "fpr": 0.1073,
+      "flagRate": 0.472,
+      "categoryCoverage": 9,
+      "kappaVsBaseline": 1,
+      "tier": "silver"
+    }
+  ]
+}

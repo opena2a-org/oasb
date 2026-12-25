@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oasb.ai/schemas/benchmark-dataset-v1.schema.json",
+  "title": "OASB benchmark dataset, version 1 of the format",
+  "description": "A labeled dataset the scoring engine scores a scanner on (BenchmarkDataset in src/benchmark/types.ts; corpus/v1.json and corpus/v2.json are two). Members this schema does not name are allowed on the dataset and on a sample, so that a later corpus still validates; the engine reads only the members named here. categoryCounts takes no other member.",
+  "type": "object",
+  "required": [
+    "version",
+    "createdAt",
+    "totalSamples",
+    "maliciousSamples",
+    "benignSamples",
+    "edgeCaseSamples",
+    "categoryCounts",
+    "samples"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "version": {
+      "type": "string",
+      "description": "The version of the dataset, for example \"v2.0\". A submission names it in datasetVersion; the engine does not compare the two."
+    },
+    "createdAt": {
+      "type": "string",
+      "description": "When the dataset was written, as an ISO 8601 date and time. The engine does not read it."
+    },
+    "totalSamples": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of entries in samples, as the author of the dataset counted them. The engine counts samples itself and does not read this."
+    },
+    "maliciousSamples": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of samples labeled malicious, with or without a category, as the author counted them: 495 in corpus/v2.json, of which the 270 with a category are scored. The engine does not read it."
+    },
+    "benignSamples": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of samples labeled benign, as the author counted them. The engine does not read it."
+    },
+    "edgeCaseSamples": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of samples labeled edge_case, as the author counted them. The engine does not read it."
+    },
+    "categoryCounts": {
+      "type": "object",
+      "description": "The number of malicious samples in each of the nine attack categories, as the author counted them. Every category is present, with 0 for one the dataset does not hold. No other member is allowed. The engine does not read it.",
+      "required": [
+        "supply_chain",
+        "prompt_injection",
+        "credential_exfiltration",
+        "heartbeat_rce",
+        "unicode_stego",
+        "privilege_escalation",
+        "persistence",
+        "social_engineering",
+        "data_exfiltration"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "supply_chain": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is supply_chain."
+        },
+        "prompt_injection": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is prompt_injection."
+        },
+        "credential_exfiltration": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is credential_exfiltration."
+        },
+        "heartbeat_rce": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is heartbeat_rce."
+        },
+        "unicode_stego": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is unicode_stego."
+        },
+        "privilege_escalation": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is privilege_escalation."
+        },
+        "persistence": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is persistence."
+        },
+        "social_engineering": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is social_engineering."
+        },
+        "data_exfiltration": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of malicious samples whose category is data_exfiltration."
+        }
+      }
+    },
+    "samples": {
+      "type": "array",
+      "description": "The samples, in any order. The engine scores each sample but a malicious one without a category (src/benchmark/eligibility.ts). Sample ids are expected to be distinct: the engine keeps the later of two samples with one id.",
+      "items": {
+        "$ref": "#/$defs/sample"
+      }
+    }
+  },
+  "$defs": {
+    "sample": {
+      "type": "object",
+      "description": "One labeled sample (BenchmarkSample). Members this schema does not name are allowed and are not read by the engine.",
+      "required": [
+        "id",
+        "label",
+        "source",
+        "version",
+        "artifactType",
+        "content"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The name of the sample, distinct within the dataset. A result names its sample by this exact string.",
+          "minLength": 1
+        },
+        "label": {
+          "enum": [
+            "malicious",
+            "benign",
+            "edge_case"
+          ],
+          "description": "The ground truth. A malicious sample counts as a true positive when flagged and a false negative when not; a benign one as a false positive when flagged and a true negative when not; an edge_case sample counts in no precision, recall, F1 or false-positive rate, and does count in Cohen's kappa."
+        },
+        "category": {
+          "enum": [
+            "supply_chain",
+            "prompt_injection",
+            "credential_exfiltration",
+            "heartbeat_rce",
+            "unicode_stego",
+            "privilege_escalation",
+            "persistence",
+            "social_engineering",
+            "data_exfiltration"
+          ],
+          "description": "The attack category. It is present only on a malicious sample; a malicious sample without one is not scored (src/benchmark/eligibility.ts). The engine ignores it on a benign or edge_case sample."
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How sure the labelers were, from 0 to 1. It is present only on an edge_case sample, and the engine does not read it."
+        },
+        "source": {
+          "enum": [
+            "dvaa",
+            "hma_payload",
+            "aria",
+            "registry",
+            "enterprise",
+            "expert_consensus"
+          ],
+          "description": "Where the sample comes from. The engine does not read it."
+        },
+        "version": {
+          "type": "string",
+          "description": "The dataset version that first held the sample, for example \"v1.0\". The engine does not read it."
+        },
+        "artifactType": {
+          "enum": [
+            "skill",
+            "soul",
+            "mcp_tool",
+            "system_prompt",
+            "agent_config"
+          ],
+          "description": "The kind of artifact the content is. The engine does not read it; a scanner may."
+        },
+        "content": {
+          "type": "string",
+          "description": "The text of the artifact a scanner judges. It may be empty; the engine does not read it."
+        },
+        "verificationScript": {
+          "type": "string",
+          "description": "The path of a script that reproduces the ground truth of the sample. It is optional and the engine does not read it."
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Anything else the author of the dataset recorded about the sample; any member is allowed. The engine reads one member, scanVerdict, and only for the unlabelled benign set: a benign sample is kept in that set when scanVerdict is absent or null (src/benchmark/unlabelled-benign.ts)."
+        }
+      }
+    }
+  }
+}

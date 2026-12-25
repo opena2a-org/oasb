@@ -5,7 +5,7 @@ The Open Agent Security Benchmark is authored in the open and published with a w
 ## What we are looking for
 
 - Review and critique. Read the [methodology](docs/) and [scenarios](https://github.com/opena2a-org/oasb/tree/main/corpus) and tell us where the scoring is ambiguous, where the scenarios leave coverage gaps, or where the MITRE ATLAS and OWASP mappings do not hold up.
-- An independent second implementation of the scoring engine or harness, to prove the methodology is reproducible outside this repository.
+- An independent second implementation of the scoring engine or harness, to prove the methodology is reproducible outside this repository. For the scoring engine, [reference/README.md](https://github.com/opena2a-org/oasb/blob/main/reference/README.md) has the JSON Schemas of its formats and the fixtures that say what it must answer, and says where the implementation goes.
 - Security audit and threat modeling of the benchmark itself, not just a product under test.
 - Benchmark and evaluation methodology expertise. We want input from people who have built detection benchmarks, attack corpora, or scoring rubrics, and who can stress-test how OASB measures detection coverage and false-positive rate.
 - We need security-product teams to run their detectors against the benchmark, contribute attack scenarios, and be listed as adopters, plus review of the evaluation methodology.

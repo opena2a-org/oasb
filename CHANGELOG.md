@@ -3827,6 +3827,47 @@ table row or a scenario file's header; or other, which says what it changes.
   `</script>` from ending it. Each of the other start tags above gives the
   same exits. A `>` inside a quoted value is still part of the value.
 
+## JSON Schemas and scoring fixtures - 2026-12-24
+
+The formats the scoring engine reads and returns are stated as JSON Schemas,
+and `reference/fixtures/` says what the engine must answer for a given input.
+Both are for an independent implementation of the scoring engine to be written
+against; `reference/README.md` says how. Nothing `scoreSubmission` returns
+changes, and no published figure changes.
+
+- `schemas/` holds five schemas, JSON Schema draft 2020-12, each with an `$id`
+  and a version in its file name: the dataset and its samples, the submission
+  and its results, the scored entry, a recorded prediction line of
+  `corpus-predictions.jsonl`, and a row of scores on the unlabelled benign
+  set. Every property has a description that states its rule. The dataset and
+  the sample allow members the schema does not name; the submission and the
+  scored entry do not.
+- `reference/fixtures/` holds 32 fixtures, one JSON file each, with a
+  description that shows the arithmetic, the inputs and the whole expected
+  result. They pin, among others: recall credited on the verdict; a false
+  positive in a category's row only when the result names the category; edge
+  cases in no metric and in kappa; rounding to four places with a half going
+  upward (1/32 is 0.0313); category rates not rounded; kappa of 0, 1 and -1;
+  the gold and platinum gates at their edges; an incomplete submission; and
+  the three rows published for the pinned run of 2026-10-10 on the unlabelled
+  benign set, with `corpus/v2.json` and the run's predictions named by path
+  and SHA-256.
+- `scripts/reference-fixtures.test.mjs`, part of `npm test`, validates both
+  corpus files and the recorded predictions of both runs under `results/`
+  against the schemas, and holds the engine to every fixture.
+- `src/benchmark/types.ts` exports the lists the schemas repeat:
+  `GROUND_TRUTH_LABELS`, `SAMPLE_SOURCES`, `ARTIFACT_TYPES`,
+  `SCANNER_VERDICTS` and `BENCHMARK_TIERS`, beside `ATTACK_CATEGORIES`, and
+  the types `SampleSource`, `ArtifactType` and `ScannerVerdict`. The types
+  that were unions of the same strings are derived from the lists and mean
+  what they meant.
+- The JSON Schema validator the test uses is a development dependency at an
+  exact version. `schemas/` and `reference/` are not in the published npm
+  package.
+
+No Python is added: `reference/python/` is left for an implementation by
+someone other than the authors of the engine.
+
 ## A tier needs one result per scored sample - 2026-12-24
 
 `benchmark.scoreSubmission` gives the `disqualified` tier unless the

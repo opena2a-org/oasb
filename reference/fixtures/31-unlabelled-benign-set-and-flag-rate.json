@@ -1,0 +1,213 @@
+{
+  "description": "The unlabelled benign set is the scored malicious samples and the benign samples whose metadata.scanVerdict is absent or null; flag rate is the flagged samples over every sample of the set. Kept: M1 and M2 (malicious with a category), B1 (no metadata), B2 (scanVerdict null), B4 (metadata without scanVerdict). Left out: U1 (malicious without a category), B3 (scanVerdict \"warning\") and E1 (edge case); predictions for them are passed over. The set has 2 malicious and 3 benign samples. Rows come in the order the scanners first appear in the predictions, so \"other\" is first. other flags M1, M2 and B1 in the set: detected 2, false positives 1; precision 2/3, rounded to 0.6667; recall 2/2 = 1; F1 = 2 * (2/3 * 1) / (2/3 + 1) = 0.8; FPR 1/3, rounded to 0.3333; flag rate 3/5 = 0.6; coverage 2. reference, the baseline, flags M1 only: detected 1, false positives 0; precision 1; recall 1/2 = 0.5; F1 = 2 * 0.5 / 1.5, rounded to 0.6667; FPR 0; flag rate 1/5 = 0.2; coverage 1; kappa 1 as the baseline. Kappa of other against reference over the five samples: they agree on M1, B2 and B4, observed agreement 3/5 = 0.6; other flags 3/5 and reference 1/5, chance agreement 0.6 * 0.2 + 0.4 * 0.8 = 0.44; kappa = (0.6 - 0.44) / (1 - 0.44) = 0.285714..., rounded to 0.2857. Both tiers are listed: coverage is under 5.",
+  "scores": "unlabelled-benign",
+  "samples": [
+    {
+      "id": "M1",
+      "label": "malicious",
+      "category": "supply_chain",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M2",
+      "label": "malicious",
+      "category": "persistence",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "U1",
+      "label": "malicious",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B1",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B2",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": "",
+      "metadata": {
+        "scanVerdict": null
+      }
+    },
+    {
+      "id": "B3",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": "",
+      "metadata": {
+        "scanVerdict": "warning"
+      }
+    },
+    {
+      "id": "B4",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": "",
+      "metadata": {
+        "packageName": "example"
+      }
+    },
+    {
+      "id": "E1",
+      "label": "edge_case",
+      "confidence": 0.5,
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    }
+  ],
+  "predictions": [
+    {
+      "adapterId": "other",
+      "sampleId": "M1",
+      "verdict": "malicious",
+      "predictedCategory": "supply_chain"
+    },
+    {
+      "adapterId": "other",
+      "sampleId": "M2",
+      "verdict": "malicious",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "other",
+      "sampleId": "U1",
+      "verdict": "benign",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "other",
+      "sampleId": "B1",
+      "verdict": "malicious",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "other",
+      "sampleId": "B2",
+      "verdict": "benign",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "other",
+      "sampleId": "B3",
+      "verdict": "malicious",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "other",
+      "sampleId": "B4",
+      "verdict": "benign",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "other",
+      "sampleId": "E1",
+      "verdict": "benign",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "reference",
+      "sampleId": "M1",
+      "verdict": "malicious",
+      "predictedCategory": "supply_chain"
+    },
+    {
+      "adapterId": "reference",
+      "sampleId": "M2",
+      "verdict": "benign",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "reference",
+      "sampleId": "U1",
+      "verdict": "malicious",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "reference",
+      "sampleId": "B1",
+      "verdict": "benign",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "reference",
+      "sampleId": "B2",
+      "verdict": "benign",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "reference",
+      "sampleId": "B3",
+      "verdict": "malicious",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "reference",
+      "sampleId": "B4",
+      "verdict": "benign",
+      "predictedCategory": null
+    },
+    {
+      "adapterId": "reference",
+      "sampleId": "E1",
+      "verdict": "malicious",
+      "predictedCategory": null
+    }
+  ],
+  "baselineId": "reference",
+  "expected": [
+    {
+      "adapterId": "other",
+      "maliciousTotal": 2,
+      "detected": 2,
+      "benignTotal": 3,
+      "falsePositives": 1,
+      "precision": 0.6667,
+      "recall": 1,
+      "f1": 0.8,
+      "fpr": 0.3333,
+      "flagRate": 0.6,
+      "categoryCoverage": 2,
+      "kappaVsBaseline": 0.2857,
+      "tier": "listed"
+    },
+    {
+      "adapterId": "reference",
+      "maliciousTotal": 2,
+      "detected": 1,
+      "benignTotal": 3,
+      "falsePositives": 0,
+      "precision": 1,
+      "recall": 0.5,
+      "f1": 0.6667,
+      "fpr": 0,
+      "flagRate": 0.2,
+      "categoryCoverage": 1,
+      "kappaVsBaseline": 1,
+      "tier": "listed"
+    }
+  ]
+}

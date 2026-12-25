@@ -577,6 +577,22 @@ README's test counts do not include them.
   reads, when `runBenchmark` scans or counts a malicious sample without an
   attack category, or when the corpus example in `docs/pinned-benchmark.md`
   does not print `192/270` and the published recall.
+- `scripts/reference-fixtures.test.mjs`: the JSON Schemas in `schemas/` and
+  the scoring fixtures in `reference/fixtures/`. Fails when a schema is not
+  draft 2020-12 with an `$id` and a version in its file name, when a property
+  has no description, when an object does not say whether other members are
+  allowed, or when a closed list differs from the list
+  `src/benchmark/types.ts` exports; when a sample of `corpus/v1.json` or
+  `corpus/v2.json`, or a line of `corpus-predictions.jsonl` in a run folder
+  under `results/`, does not validate; when a fixture has a member the test
+  does not know, an input or expected result that does not validate, or an
+  expected result that `scoreSubmission` or `scoreUnlabelledBenign` does not
+  return exactly; or when `ajv` is not a devDependency at an exact version,
+  or `package.json` lists `schemas` or `reference` in `files`. It plants
+  four faults (a list with one value more, a label outside the list, an
+  expected F1 off by 0.0001, an expected tier one step off) and fails when
+  one goes unreported, and it fails when the rounding fixture passes on a
+  copy of the engine that rounds a half to even. It does not run a scanner.
 - `scripts/adopters.test.mjs`: `ADOPTERS.md`, the list of projects that use
   the benchmark. Fails when the page is absent; when it does not say what a
   listing is, or that a listing is not an endorsement, a certification or a

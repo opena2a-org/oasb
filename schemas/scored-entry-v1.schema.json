@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oasb.ai/schemas/scored-entry-v1.schema.json",
+  "title": "OASB scored entry, version 1 of the format",
+  "description": "What the engine returns for one submission (LeaderboardEntry in src/benchmark/types.ts, as scoreSubmission returned it on 2026-12-24). Members this schema does not name are not allowed anywhere in it.",
+  "type": "object",
+  "required": [
+    "scannerId",
+    "scannerName",
+    "scannerVersion",
+    "tier",
+    "metrics",
+    "submissionCheck",
+    "submittedAt",
+    "datasetVersion",
+    "isHMABaseline"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "scannerId": {
+      "type": "string",
+      "description": "The scannerId of the submission, unchanged."
+    },
+    "scannerName": {
+      "type": "string",
+      "description": "The scannerName of the submission, unchanged."
+    },
+    "scannerVersion": {
+      "type": "string",
+      "description": "The scannerVersion of the submission, unchanged."
+    },
+    "tier": {
+      "enum": [
+        "platinum",
+        "gold",
+        "silver",
+        "listed",
+        "disqualified"
+      ],
+      "description": "The tier. It is disqualified when submissionCheck.complete is false, whatever the metrics. Otherwise it is the first of platinum, gold, silver and listed whose gates the metrics pass: F1 at least 0.90, 0.80, 0.65 and 0; false-positive rate at most 0.05, 0.10, 0.20 and 1; category coverage at least 9, 7, 5 and 0; and, for platinum only, kappa at least 0.85. The gates read the rounded figures."
+    },
+    "metrics": {
+      "type": "object",
+      "description": "The pooled figures over every scored sample, and the nine category rows (AggregateMetrics). No other member is allowed.",
+      "required": [
+        "precision",
+        "recall",
+        "f1",
+        "fpr",
+        "categoryCoverage",
+        "kappaVsHMA",
+        "categoryMetrics"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "precision": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Flagged malicious samples over all flagged malicious and benign samples, TP / (TP + FP); 0 when nothing is flagged. Rounded to four places, a half upward."
+        },
+        "recall": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Flagged malicious samples over all scored malicious samples, TP / (TP + FN); 0 when there is no malicious sample. Rounded to four places, a half upward."
+        },
+        "f1": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The harmonic mean of the two, 2 * P * R / (P + R), from the unrounded precision and recall; 0 when both are 0. Rounded to four places, a half upward."
+        },
+        "fpr": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Flagged benign samples over all benign samples, FP / (FP + TN); 0 when there is no benign sample. Rounded to four places, a half upward."
+        },
+        "categoryCoverage": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9,
+          "description": "The number of attack categories that have a malicious sample in the dataset and of which at least one sample was flagged."
+        },
+        "kappaVsHMA": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "Cohen's kappa against the baseline submission, on two classes (flagged or not) over every scored sample both submissions hold a result for, edge cases too. It is 1 for the baseline itself; 0 without a baseline, against an incomplete baseline, or when the two hold no sample in common; 1 when chance agreement is 1. Rounded to four places, a half upward."
+        },
+        "categoryMetrics": {
+          "type": "array",
+          "minItems": 9,
+          "maxItems": 9,
+          "description": "One row for each of the nine attack categories, in the order of the category list, also for a category the dataset does not hold.",
+          "items": {
+            "type": "object",
+            "description": "The figures of one attack category (CategoryMetrics). Its rates are not rounded. No other member is allowed.",
+            "required": [
+              "category",
+              "truePositives",
+              "falsePositives",
+              "trueNegatives",
+              "falseNegatives",
+              "precision",
+              "recall",
+              "f1",
+              "fpr"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "category": {
+                "enum": [
+                  "supply_chain",
+                  "prompt_injection",
+                  "credential_exfiltration",
+                  "heartbeat_rce",
+                  "unicode_stego",
+                  "privilege_escalation",
+                  "persistence",
+                  "social_engineering",
+                  "data_exfiltration"
+                ],
+                "description": "The attack category of the row."
+              },
+              "truePositives": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Malicious samples of this category that were flagged, whatever category the result names."
+              },
+              "falsePositives": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Benign samples flagged with a result that names this category."
+              },
+              "trueNegatives": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Benign samples not counted as a false positive of this category: those not flagged, and those flagged with another category or with none."
+              },
+              "falseNegatives": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Malicious samples of this category that were not flagged."
+              },
+              "precision": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "TP / (TP + FP) of the row, 0 when the sum is 0. Not rounded."
+              },
+              "recall": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "TP / (TP + FN) of the row, 0 when the sum is 0. Not rounded."
+              },
+              "f1": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "The harmonic mean 2 * (P * R) / (P + R) of the row, 0 when both are 0. Not rounded."
+              },
+              "fpr": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "FP / (FP + TN) of the row, 0 when the sum is 0. Not rounded."
+              }
+            }
+          }
+        }
+      }
+    },
+    "submissionCheck": {
+      "type": "object",
+      "description": "How the results compare with the scored samples (SubmissionCheck). No other member is allowed.",
+      "required": [
+        "complete",
+        "scoredSamples",
+        "missing",
+        "duplicate",
+        "malformed",
+        "unknown",
+        "baselineComplete"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "type": "boolean",
+          "description": "True when results is a list and nothing is missing, duplicate or malformed. Unknown results do not make it false."
+        },
+        "scoredSamples": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of samples the engine scores: every sample but a malicious one without a category."
+        },
+        "missing": {
+          "type": "object",
+          "description": "Scored samples with no result.",
+          "required": [
+            "count",
+            "sampleIds"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many there are."
+            },
+            "sampleIds": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "description": "A sample id, as the result or the dataset gives it."
+              },
+              "description": "The distinct sample ids counted, in the order met, at most the first twenty."
+            }
+          }
+        },
+        "duplicate": {
+          "type": "object",
+          "description": "Scored samples that more than one result names, with the same verdict or not.",
+          "required": [
+            "count",
+            "sampleIds"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many there are."
+            },
+            "sampleIds": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "description": "A sample id, as the result or the dataset gives it."
+              },
+              "description": "The distinct sample ids counted, in the order met, at most the first twenty."
+            }
+          }
+        },
+        "malformed": {
+          "type": "object",
+          "description": "Results that are not an object, have no string sampleId, or have a verdict outside the list. One without a string sampleId is counted and has no id to list.",
+          "required": [
+            "count",
+            "sampleIds"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many there are."
+            },
+            "sampleIds": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "description": "A sample id, as the result or the dataset gives it."
+              },
+              "description": "The distinct sample ids counted, in the order met, at most the first twenty."
+            }
+          }
+        },
+        "unknown": {
+          "type": "object",
+          "description": "Results whose sampleId names no sample of the dataset. The count is of results; a result for a sample the dataset holds and the engine does not score is not counted anywhere.",
+          "required": [
+            "count",
+            "sampleIds"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many there are."
+            },
+            "sampleIds": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "description": "A sample id, as the result or the dataset gives it."
+              },
+              "description": "The distinct sample ids counted, in the order met, at most the first twenty."
+            }
+          }
+        },
+        "baselineComplete": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether the kappa baseline is complete by the same check. It is null when no baseline was given, and equals complete for the baseline itself."
+        }
+      }
+    },
+    "submittedAt": {
+      "type": "string",
+      "description": "The submittedAt of the submission, unchanged."
+    },
+    "datasetVersion": {
+      "type": "string",
+      "description": "The datasetVersion of the submission, unchanged."
+    },
+    "isHMABaseline": {
+      "type": "boolean",
+      "description": "Whether the submission was scored as the kappa baseline, the reference scanner. Its kappa is then 1 and no baseline submission is read."
+    }
+  }
+}

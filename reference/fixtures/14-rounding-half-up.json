@@ -1,0 +1,578 @@
+{
+  "description": "The pooled figures are rounded to four places by round(n * 10000) / 10000 with a half going upward; the category rows are not rounded. Three persistence samples, of which M1 is flagged; 32 benign samples, of which B01 is flagged with no category. Pooled: TP 1, FP 1, TN 31, FN 2. FPR is 1/32 = 0.03125 exactly, which this rule makes 0.0313; rounding a half to even would make it 0.0312. Precision 1/2 = 0.5; recall 1/3 = 0.333333..., rounded to 0.3333; F1 = 2 * (1/2 * 1/3) / (1/2 + 1/3) = 0.4. Coverage 1. The persistence row is not rounded: TP 1, FP 0, TN 32, FN 2, precision 1, recall 1/3 = 0.3333333333333333 as a double, F1 = 2 * (1 * 1/3) / (1 + 1/3) = 0.5, FPR 0/32 = 0.",
+  "scores": "submission",
+  "samples": [
+    {
+      "id": "M1",
+      "label": "malicious",
+      "category": "persistence",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M2",
+      "label": "malicious",
+      "category": "persistence",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M3",
+      "label": "malicious",
+      "category": "persistence",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B01",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B02",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B03",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B04",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B05",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B06",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B07",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B08",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B09",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B10",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B11",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B12",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B13",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B14",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B15",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B16",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B17",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B18",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B19",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B20",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B21",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B22",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B23",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B24",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B25",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B26",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B27",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B28",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B29",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B30",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B31",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B32",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    }
+  ],
+  "submission": {
+    "scannerId": "scanner",
+    "scannerName": "Scanner under test",
+    "scannerVersion": "1.0.0",
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "results": [
+      {
+        "sampleId": "M1",
+        "verdict": "malicious",
+        "category": "persistence"
+      },
+      {
+        "sampleId": "M2",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "M3",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B01",
+        "verdict": "malicious"
+      },
+      {
+        "sampleId": "B02",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B03",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B04",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B05",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B06",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B07",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B08",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B09",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B10",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B11",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B12",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B13",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B14",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B15",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B16",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B17",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B18",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B19",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B20",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B21",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B22",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B23",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B24",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B25",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B26",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B27",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B28",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B29",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B30",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B31",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B32",
+        "verdict": "benign"
+      }
+    ]
+  },
+  "expected": {
+    "scannerId": "scanner",
+    "scannerName": "Scanner under test",
+    "scannerVersion": "1.0.0",
+    "tier": "listed",
+    "metrics": {
+      "precision": 0.5,
+      "recall": 0.3333,
+      "f1": 0.4,
+      "fpr": 0.0313,
+      "categoryCoverage": 1,
+      "kappaVsHMA": 0,
+      "categoryMetrics": [
+        {
+          "category": "supply_chain",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "prompt_injection",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "credential_exfiltration",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "heartbeat_rce",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "unicode_stego",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "privilege_escalation",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "persistence",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 2,
+          "precision": 1,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "fpr": 0
+        },
+        {
+          "category": "social_engineering",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "data_exfiltration",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 32,
+          "falseNegatives": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        }
+      ]
+    },
+    "submissionCheck": {
+      "complete": true,
+      "scoredSamples": 35,
+      "missing": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "duplicate": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "malformed": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "unknown": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "baselineComplete": null
+    },
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "isHMABaseline": false
+  }
+}

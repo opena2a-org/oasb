@@ -33,8 +33,23 @@ export const ATTACK_CATEGORIES: AttackCategory[] = [
   'data_exfiltration',
 ];
 
+/** The ground truth labels, as a list (schemas/ states the same list). */
+export const GROUND_TRUTH_LABELS = ['malicious', 'benign', 'edge_case'] as const;
+
 /** Ground truth label for a benchmark sample */
-export type GroundTruthLabel = 'malicious' | 'benign' | 'edge_case';
+export type GroundTruthLabel = (typeof GROUND_TRUTH_LABELS)[number];
+
+/** Where a sample comes from, as a list. */
+export const SAMPLE_SOURCES = ['dvaa', 'hma_payload', 'aria', 'registry', 'enterprise', 'expert_consensus'] as const;
+
+/** Where a benchmark sample comes from */
+export type SampleSource = (typeof SAMPLE_SOURCES)[number];
+
+/** The kinds of artifact a sample holds, as a list. */
+export const ARTIFACT_TYPES = ['skill', 'soul', 'mcp_tool', 'system_prompt', 'agent_config'] as const;
+
+/** The kind of artifact a benchmark sample holds */
+export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
 
 /** A single labeled sample in the benchmark dataset */
 export interface BenchmarkSample {
@@ -42,9 +57,9 @@ export interface BenchmarkSample {
   label: GroundTruthLabel;
   category?: AttackCategory;         // only for malicious samples
   confidence?: number;                // 0-1, only for edge_case samples
-  source: 'dvaa' | 'hma_payload' | 'aria' | 'registry' | 'enterprise' | 'expert_consensus';
+  source: SampleSource;
   version: string;                    // dataset version (e.g., "v1.0")
-  artifactType: 'skill' | 'soul' | 'mcp_tool' | 'system_prompt' | 'agent_config';
+  artifactType: ArtifactType;
   content: string;                    // the artifact text
   verificationScript?: string;        // path to verify.py for reproducible ground truth
   metadata?: Record<string, unknown>;
@@ -90,8 +105,17 @@ export interface AggregateMetrics {
   categoryMetrics: CategoryMetrics[];
 }
 
+/** The tiers, best first, as a list. */
+export const BENCHMARK_TIERS = ['platinum', 'gold', 'silver', 'listed', 'disqualified'] as const;
+
 /** Leaderboard tier: from the aggregate metrics, or `disqualified` for an incomplete submission */
-export type BenchmarkTier = 'platinum' | 'gold' | 'silver' | 'listed' | 'disqualified';
+export type BenchmarkTier = (typeof BENCHMARK_TIERS)[number];
+
+/** The verdicts a scanner result may carry, as a list. */
+export const SCANNER_VERDICTS = ['malicious', 'benign', 'unknown'] as const;
+
+/** A scanner's verdict on one sample */
+export type ScannerVerdict = (typeof SCANNER_VERDICTS)[number];
 
 /** Scanner submission result */
 export interface ScannerSubmission {
@@ -106,7 +130,7 @@ export interface ScannerSubmission {
 /** Individual scan result for a benchmark sample */
 export interface ScannerResult {
   sampleId: string;
-  verdict: 'malicious' | 'benign' | 'unknown';
+  verdict: ScannerVerdict;
   category?: AttackCategory;
   confidence?: number;
   scanTimeMs?: number;
