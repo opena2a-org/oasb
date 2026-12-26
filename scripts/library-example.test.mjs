@@ -4,7 +4,8 @@
 // benchmark tests.
 //
 // The tests stage the files package.json publishes, build src/ into its
-// dist/ with tsc, and pack it with `npm pack`. The tarball is installed once
+// dist/ with tsc, and pack it with `npm pack`. The tarball is installed once,
+// in the set-up step of this file and so before any of its tests starts,
 // with `npm install --offline --omit=optional` into a new, empty project with
 // an empty npm cache, so no test reaches the registry: the package has no
 // dependency but its optional ones. Each test gets a copy of that project,
@@ -30,7 +31,10 @@ const ts = require('typescript');
 const npmCli = process.env.npm_execpath && /npm-cli\.js$/.test(process.env.npm_execpath) ? process.env.npm_execpath : null;
 const section = librarySection(readFileSync(join(repo, 'README.md'), 'utf8'));
 let base;
-let tarball;
+// The project the tarball was installed into as `npm install @opena2a/oasb
+// --omit=optional` installs it: one install serves every test, each of which
+// reads a copy of it.
+let installed;
 
 // npm with `args`, in `cwd`, offline and with no configuration from the
 // environment of an `npm run` that started this test.
@@ -60,33 +64,26 @@ before(() => {
   });
   assert.equal(build.status, 0, `tsc failed:\n${build.stdout}${build.stderr}`);
   const [packed] = JSON.parse(npm(['pack', '--json', '--pack-destination', base], stage));
-  tarball = join(base, packed.filename);
   assert.ok(packed.files.some((f) => f.path === 'dist/index.js'), 'the tarball has no dist/index.js');
   assert.ok(packed.files.some((f) => f.path === 'dist/index.d.ts'), 'the tarball has no dist/index.d.ts');
-});
-
-after(() => rmSync(base, { recursive: true, force: true }));
-
-// The project the tarball was installed into as `npm install @opena2a/oasb
-// --omit=optional` installs it, made by the first test that asks for it:
-// one install serves every test, each of which reads a copy of it.
-let installed;
-function installedProject() {
-  if (installed) return installed;
+  // The install is made here, once, and by no test: the runner ends this
+  // step before it starts a test, whatever number of tests it then runs
+  // together. If it fails, every test of the file fails with its error.
   const dir = join(base, 'installed');
   mkdirSync(dir);
   writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: 'oasb-installed', version: '0.0.0', private: true }, null, 2)}\n`);
-  npm(['install', tarball, '--omit=optional'], dir);
+  npm(['install', join(base, packed.filename), '--omit=optional'], dir);
   installed = dir;
-  return dir;
-}
+});
+
+after(() => rmSync(base, { recursive: true, force: true }));
 
 // A new project that holds what that install left, and each of `links`
 // linked from this checkout's node_modules. The README example is written
 // into it compiled to example.cjs and as written to example.ts.
 function project(name, links = []) {
   const dir = join(base, name);
-  cpSync(installedProject(), dir, { recursive: true, verbatimSymlinks: true });
+  cpSync(installed, dir, { recursive: true, verbatimSymlinks: true });
   const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ ...manifest, name: `oasb-${name}` }, null, 2)}\n`);
   for (const pkg of links) symlinkSync(join(repo, 'node_modules', pkg), join(dir, 'node_modules', pkg), 'dir');
