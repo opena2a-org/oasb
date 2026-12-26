@@ -607,7 +607,15 @@ README's test counts do not include them.
   one goes unreported; it fails when no fixture is platinum under a kappa of
   0.85 or when none shows a tier refused as not awardable for want of
   labelled benign samples, and it fails when the rounding fixture passes on a
-  copy of the engine that rounds a half to even. It does not run a scanner.
+  copy of the engine that rounds a half to even. For each of platinum, gold
+  and silver and each of their four gates (F1, false-positive rate, category
+  coverage, number of labelled benign samples) it fails when no fixture has
+  the tier below because of that gate and nothing else, or when such a
+  fixture still passes with that gate loosened as far as the fixture's own
+  figure; it fails when a fixture whose description says a tier fails on one
+  gate alone, or whose file name names one gate, fails that tier on another
+  gate as well, and when a fixture held down by its labelled benign samples
+  only does not say "not awardable". It does not run a scanner.
 - `scripts/adopters.test.mjs`: `ADOPTERS.md`, the list of projects that use
   the benchmark. Fails when the page is absent; when it does not say what a
   listing is, or that a listing is not an endorsement, a certification or a

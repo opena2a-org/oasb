@@ -3872,6 +3872,25 @@ labelled by a scanner; its tier was not published.
   `26-tier-platinum-whatever-the-kappa.json`, platinum at a kappa of 0.7805;
   two new fixtures pin a tier that is not awardable, without benign samples
   and beside a scanner-labelled one.
+- Reference fixtures, one gate at a time: the minimum of labelled benign
+  samples is a fourth gate of platinum, gold and silver, and a fixture on a
+  small set now meets it before the gate it was written for.
+  `24-tier-silver-fpr-above-gold.json` had nine benign samples, so gold was
+  refused twice, on its false-positive gate and as not awardable; it now has
+  nineteen, two of them flagged (FPR 2/19 = 0.1053, F1 0.8182), and gold
+  fails on its false-positive gate and on nothing else. Fixtures 03 and 04,
+  with three and four benign samples, no longer pin the false-positive and
+  coverage gates of silver by themselves, and their descriptions say so.
+  Nine new fixtures, 35 to 43, each fail one tier on one gate: platinum on
+  F1, false-positive rate, coverage and nineteen labelled benign samples;
+  gold on coverage and on nine labelled benign samples; silver on F1,
+  false-positive rate and coverage. With `23-tier-silver-f1-below-gold.json`,
+  fixture 24 and the fixtures of a tier that is not awardable, each of the
+  twelve gates is the only reason for the tier of at least one fixture.
+  `scripts/reference-fixtures.test.mjs` fails when one of the twelve has no
+  such fixture, when such a fixture still passes with its gate loosened, or
+  when a description or a file name names one gate and the tier fails on
+  another as well.
 - Tests: `src/benchmark/tier.test.ts` checks each tier on metrics built by
   hand, and fails when the rule reads a member of the metrics other than
   those five, when its module imports anything but types, or when its code

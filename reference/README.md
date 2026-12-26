@@ -46,6 +46,24 @@ arithmetic, and a `scores` member, which says how it is scored.
 
 A fixture has no other member.
 
+### The fixtures of the tier rule
+
+Platinum, gold and silver each have four gates: F1, false-positive rate,
+category coverage and the number of labelled benign samples. A fixture named
+`NN-tier-<tier>-<gate>-<the tier above>.json`, where the gate is `f1-below`,
+`fpr-above`, `coverage-below` or `labelled-benign-below`, has the tier it
+names because the tier above fails on that gate and on no other: an
+implementation with that one gate looser returns the tier above and fails the
+fixture. There is one for each gate of each tier, except the labelled benign
+samples of silver, which `01-perfect-scanner.json` and
+`33-tier-not-awardable-without-labelled-benign.json` pin.
+`22-tier-gold-at-both-edges.json` pins the four gates of gold from the other
+side, with every figure at its edge, and the three platinum fixtures do so
+for the nine categories and the twenty labelled benign samples of platinum.
+A fixture on a set with fewer than five labelled benign samples is listed
+whatever its other figures, so such a fixture pins the metrics and not a gate
+of a tier.
+
 ## Using the fixtures from another implementation
 
 For each file in `fixtures/`: read the inputs, score them, and compare the
