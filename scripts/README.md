@@ -571,7 +571,7 @@ written for, beyond those headers.
 - Run by: a person by hand. `bait-edition.test.mjs` in the test suite runs it
   on fixture records.
 
-## Shared helper
+## Shared helpers
 
 ### `is-main.mjs`
 
@@ -586,6 +586,22 @@ written for, beyond those headers.
 - Reads and writes: nothing.
 - Run by: the scripts that import it. `is-main.test.mjs` starts each of them
   in the ways the header lists.
+
+### `check-in-thread.mjs`
+
+- What it does: `runInThread()` runs a check script in a thread of the
+  calling process, as `node <script> <args>` runs it, and gives back its exit
+  status and what it wrote to standard output and standard error. A second
+  thread starts the thread of each check and hears how it ends, because the
+  caller, which waits for the answer, runs none of its own listeners while it
+  waits. A check whose thread cannot start, throws before its handlers are
+  set or ends without a result fails the caller at once, with the error; a
+  check that keeps running is waited for two minutes.
+- How it is run: it has no command. `check-readme.test.mjs` imports it, to
+  run the check some 1,700 times in one process.
+- Reads and writes: nothing of its own.
+- Run by: the test files that import it. `check-in-thread.test.mjs` tests it
+  with planted checks.
 
 ## Tests and fixtures
 

@@ -187,6 +187,13 @@ README's test counts do not include them.
   vitest. Another runs the check on the README in the package `npm pack`
   writes, so each relative link the check reads there must resolve to a
   file in the package.
+- `scripts/check-in-thread.test.mjs`: the helper that runs a check in a
+  thread of the test's own process (`scripts/check-in-thread.mjs`), as the
+  tests of the README check do. A check gives back its exit status and what
+  it wrote. A planted check that throws while it loads, one whose thread
+  cannot start, one that ends without a result and one that runs out of
+  memory each fail their caller in under 5 seconds with the error, and not
+  after the two minutes a check that keeps running is waited for.
 - `scripts/check-test-counts.test.mjs`: the drift guard
   (`scripts/check-test-counts.mjs`, step 3). It also fails when the smoke
   script would run the guard outside its clone, or when a `*.test.ts` file

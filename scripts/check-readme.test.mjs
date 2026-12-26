@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NAMED_REFERENCES, attributeValue, destinationText } from './character-references.mjs';
+import { runInThread } from './check-in-thread.mjs';
 import { compareCounts } from './check-test-counts.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'check-readme.mjs');
@@ -25,6 +26,14 @@ const HEAD = '# Title\n\n## Quick Start\n\n```bash\nnpm test\n```\n\n## Guide\n\
 const CPU_TIME = `data:text/javascript,${encodeURIComponent(
   "import { writeSync } from 'node:fs'; process.on('exit', () => { const { user, system } = process.cpuUsage(); writeSync(3, String(user + system)); });",
 )}`;
+
+// The check runs in a thread of this process (runInThread, in
+// scripts/check-in-thread.mjs), which gives back its exit status and what it
+// wrote as spawnSync gives them for a process, and throws at once, with the
+// cause, when the check's thread could not start or ended without a result.
+// The tests of this file run the check some 1,700 times, so one process
+// serves the file. The tests that time the check (cpuTime) and the ones that
+// read what a process of its own does keep spawnSync.
 
 // Write a README (layout checks pass) plus docs/guide.md and any other pages
 // given by their path from the README's directory, give the pages listed in
@@ -48,7 +57,7 @@ function check(body, pages = {}, unreadable = [], { cpuTime = false } = {}) {
     writeFileSync(join(dir, 'README.md'), HEAD + body);
     const args = [script, '--no-counts', join(dir, 'README.md')];
     if (!cpuTime) {
-      const r = spawnSync(process.execPath, args, { encoding: 'utf8' });
+      const r = runInThread(script, args.slice(1));
       return { status: r.status, stderr: r.stderr };
     }
     const r = spawnSync(process.execPath, ['--import', CPU_TIME, ...args], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
@@ -207,9 +216,7 @@ function checkCounts(readme, suite = SUITE, testReport = report(suite), sources 
     }
     for (const path of unreadable) chmodSync(join(dir, path), 0o000);
     writeFileSync(join(dir, 'report.json'), JSON.stringify(testReport));
-    const r = spawnSync(process.execPath, [checkScript, '--tests', join(dir, 'report.json'), join(dir, 'README.md')], {
-      encoding: 'utf8',
-    });
+    const r = runInThread(checkScript, ['--tests', join(dir, 'report.json'), join(dir, 'README.md')]);
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   } finally {
     rmSync(dir, { recursive: true, force: true });
