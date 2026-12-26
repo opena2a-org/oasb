@@ -85,7 +85,7 @@
       "type": "number",
       "minimum": -1,
       "maximum": 1,
-      "description": "Cohen's kappa against the baseline scanner on the set; 1 for the baseline itself."
+      "description": "Cohen's kappa against the baseline scanner on the set; 1 for the baseline itself. Reported only: no tier reads it."
     },
     "tier": {
       "enum": [
@@ -95,7 +95,7 @@
         "listed",
         "disqualified"
       ],
-      "description": "The tier of the scored entry on the set."
+      "description": "The tier of the scored entry on the set, decided from its labelled samples alone."
     }
   }
 }

@@ -1,5 +1,5 @@
 {
-  "description": "Platinum needs kappa of at least 0.85 against the baseline, and exactly 0.85 passes. Nine malicious samples, one per category, twenty benign and one edge case: 30 scored samples. The scanner flags the nine malicious samples and the edge case E1, 10 in all. The baseline flags M1 to M8, E1 and the benign B01, 10 in all. They differ on M9 and B01 and agree on 28: observed agreement 28/30. Each flags 10/30: chance agreement 1/3 * 1/3 + 2/3 * 2/3 = 5/9. Kappa = (28/30 - 5/9) / (1 - 5/9) = (34/90) / (40/90) = 0.85. The scanner's metrics: TP 9, FP 0, TN 20, FN 0; precision 1, recall 1, F1 1, FPR 0, coverage 9. The flag on the edge case is in no metric and is in kappa.",
+  "description": "Platinum is decided from the labelled samples alone, and kappa is reported beside it. Nine malicious samples, one per category, twenty benign and one edge case: 30 scored samples. The scanner flags the nine malicious samples and the edge case E1, 10 in all. The scanner's metrics: TP 9, FP 0, TN 20, FN 0; precision 1, recall 1, F1 1, FPR 0, coverage 9, and 20 labelled benign samples, the fewest platinum is awarded on: platinum. The baseline flags M1 to M8, E1 and the benign B01, 10 in all. They differ on M9 and B01 and agree on 28: observed agreement 28/30. Each flags 10/30: chance agreement 1/3 * 1/3 + 2/3 * 2/3 = 5/9. Kappa = (28/30 - 5/9) / (1 - 5/9) = (34/90) / (40/90) = 0.85. The flag on the edge case is in no metric and is in kappa. No tier reads kappa.",
   "scores": "submission",
   "samples": [
     {
@@ -533,12 +533,15 @@
     "scannerName": "Scanner under test",
     "scannerVersion": "1.0.0",
     "tier": "platinum",
+    "tiersNotAwardable": [],
     "metrics": {
       "precision": 1,
       "recall": 1,
       "f1": 1,
       "fpr": 0,
       "categoryCoverage": 9,
+      "labelledBenign": 20,
+      "scannerLabelledBenign": 0,
       "kappaVsHMA": 0.85,
       "categoryMetrics": [
         {

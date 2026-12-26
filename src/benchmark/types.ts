@@ -101,14 +101,19 @@ export interface AggregateMetrics {
   f1: number;
   fpr: number;
   categoryCoverage: number;      // categories detected / 9
-  kappaVsHMA: number;            // Cohen's Kappa vs HMA baseline
+  /** Benign samples scored whose label no scanner gave: the labelled benign class the tier rule reads. */
+  labelledBenign: number;
+  /** Benign samples scored whose label a scanner's verdict gave. A tier with a false-positive gate is not awardable while there is one. */
+  scannerLabelledBenign: number;
+  /** Cohen's Kappa vs HMA baseline. Reported only: no tier reads it. */
+  kappaVsHMA: number;
   categoryMetrics: CategoryMetrics[];
 }
 
 /** The tiers, best first, as a list. */
 export const BENCHMARK_TIERS = ['platinum', 'gold', 'silver', 'listed', 'disqualified'] as const;
 
-/** Leaderboard tier: from the aggregate metrics, or `disqualified` for an incomplete submission */
+/** Leaderboard tier: from the aggregate metrics over labelled samples, or `disqualified` for an incomplete submission */
 export type BenchmarkTier = (typeof BENCHMARK_TIERS)[number];
 
 /** The verdicts a scanner result may carry, as a list. */
@@ -174,6 +179,11 @@ export interface LeaderboardEntry {
   scannerVersion: string;
   /** `disqualified` when `submissionCheck.complete` is false, whatever the metrics. */
   tier: BenchmarkTier;
+  /**
+   * The tiers the scored set cannot award, best first, each with a reason that
+   * starts "not awardable on this corpus". Empty when every tier is awardable.
+   */
+  tiersNotAwardable: Array<{ tier: BenchmarkTier; reason: string }>;
   metrics: AggregateMetrics;
   submissionCheck: SubmissionCheck;
   submittedAt: string;

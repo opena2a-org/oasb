@@ -393,7 +393,9 @@ describe('Submission check', () => {
 
   it('computes kappa against a complete baseline only', () => {
     const whole = scoreSubmission(submit(all), dataset, submit(all));
-    expect(whole.tier).toBe('platinum');
+    // Ten labelled benign samples: gold is the best tier this set awards, and a kappa of 1 changes nothing.
+    expect(whole.tier).toBe('gold');
+    expect(whole.tiersNotAwardable.map(t => t.tier)).toEqual(['platinum']);
     expect(whole.metrics.kappaVsHMA).toBe(1);
     expect(whole.submissionCheck.baselineComplete).toBe(true);
 
@@ -411,7 +413,7 @@ describe('Submission check', () => {
     expect(entry.tier).toBe('disqualified');
     expect(entry.submissionCheck).toMatchObject({ complete: false, baselineComplete: false });
     const whole = scoreSubmission(submit(all), dataset, submit(all), true);
-    expect(whole.tier).toBe('platinum');
+    expect(whole.tier).toBe('gold');
     expect(whole.submissionCheck.baselineComplete).toBe(true);
   });
 
@@ -419,68 +421,16 @@ describe('Submission check', () => {
     const predictions: RecordedPrediction[] = ['base', 'second', 'third'].flatMap(adapterId =>
       all.map(r => ({ adapterId, sampleId: r.sampleId, verdict: r.verdict })));
     const before = scoreUnlabelledBenign(dataset, predictions, 'base');
-    expect(before.map(s => s.tier)).toEqual(['platinum', 'platinum', 'platinum']);
+    expect(before.map(s => s.tier)).toEqual(['gold', 'gold', 'gold']);
 
     const after = scoreUnlabelledBenign(
       dataset, predictions.filter(p => !(p.adapterId === 'second' && p.sampleId === 'b1')), 'base');
-    expect(after.map(s => s.tier)).toEqual(['platinum', 'disqualified', 'platinum']);
+    expect(after.map(s => s.tier)).toEqual(['gold', 'disqualified', 'gold']);
     expect([after[0], after[2]]).toEqual([before[0], before[2]]);
   });
 });
 
-describe('Tier Determination', () => {
-  it('assigns platinum for perfect metrics', () => {
-    const metrics: AggregateMetrics = {
-      precision: 0.95,
-      recall: 0.95,
-      f1: 0.95,
-      fpr: 0.02,
-      categoryCoverage: 9,
-      kappaVsHMA: 0.90,
-      categoryMetrics: [],
-    };
-    expect(determineTier(metrics)).toBe('platinum');
-  });
-
-  it('assigns gold for good metrics', () => {
-    const metrics: AggregateMetrics = {
-      precision: 0.85,
-      recall: 0.85,
-      f1: 0.85,
-      fpr: 0.08,
-      categoryCoverage: 8,
-      kappaVsHMA: 0.75,
-      categoryMetrics: [],
-    };
-    expect(determineTier(metrics)).toBe('gold');
-  });
-
-  it('assigns silver for moderate metrics', () => {
-    const metrics: AggregateMetrics = {
-      precision: 0.70,
-      recall: 0.70,
-      f1: 0.70,
-      fpr: 0.15,
-      categoryCoverage: 6,
-      kappaVsHMA: 0.5,
-      categoryMetrics: [],
-    };
-    expect(determineTier(metrics)).toBe('silver');
-  });
-
-  it('assigns listed for poor metrics', () => {
-    const metrics: AggregateMetrics = {
-      precision: 0.30,
-      recall: 0.30,
-      f1: 0.30,
-      fpr: 0.30,
-      categoryCoverage: 3,
-      kappaVsHMA: 0.2,
-      categoryMetrics: [],
-    };
-    expect(determineTier(metrics)).toBe('listed');
-  });
-});
+// The tier rule has its own tests, one per tier: tier.test.ts.
 
 describe('Compliance Level Assessment', () => {
   it('returns none when no controls pass', () => {

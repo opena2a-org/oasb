@@ -322,7 +322,20 @@ A scoring engine for scanners that judge AI agent skills and configurations, in 
 
 - **9 attack categories** (`src/benchmark/types.ts`): `supply_chain`, `prompt_injection`, `credential_exfiltration`, `heartbeat_rce`, `unicode_stego`, `privilege_escalation`, `persistence`, `social_engineering`, `data_exfiltration`.
 - **11 controls** (`src/benchmark/controls.ts`): SS-01 to SS-10 and SEC-021, each assigned to compliance level L1 (Basic), L2 (Standard) or L3 (Advanced).
-- **Tiers** (`TIER_THRESHOLDS` in `src/benchmark/scoring.ts`): platinum, gold, silver or listed, assigned from F1, false-positive rate, category coverage and, for platinum, Cohen's kappa against HackMyAgent; and disqualified, for a submission that does not hold exactly one result per scored sample. Kappa is computed on two classes, flagged malicious or not, for observed and chance agreement alike: a `benign` and an `unknown` verdict are the same class, as they are for recall and false-positive rate. `scoreSubmission(submission, samples)` returns the tier with the metrics. The tier is disqualified when a scored sample has no result or more than one, or when a result is malformed: not an object, without a string `sampleId`, or with a verdict other than `malicious`, `benign` or `unknown`. The metrics are still computed, and `submissionCheck` gives the number of scored samples and the count and first twenty sample ids of the missing, duplicate, malformed and unknown results. An unknown result, one for an id that `samples` does not hold, is reported and does not disqualify. A kappa baseline is held to the same rule: against one that is not complete, kappa is 0 and `submissionCheck.baselineComplete` is false. `determineTier(metrics)` assigns a tier from metrics alone, knows nothing about whether the submission was complete and never returns disqualified; the tier of a submission is the `tier` that `scoreSubmission` returns. The tier published for the corpus below is scored on its unlabelled benign set, the benign samples no scanner labeled (`src/benchmark/unlabelled-benign.ts`).
+- **Tiers** (`TIER_THRESHOLDS` in `src/benchmark/tier.ts`): platinum, gold, silver or listed, decided from the labelled samples alone; and disqualified, for a submission that does not hold exactly one result per scored sample. Each tier names what it requires:
+
+  | Tier | F1 at least | False-positive rate at most | Attack categories detected, of 9 | Labelled benign samples at least |
+  |---|---|---|---|---|
+  | platinum | 0.90 | 0.05 | 9 | 20 |
+  | gold | 0.80 | 0.10 | 7 | 10 |
+  | silver | 0.65 | 0.20 | 5 | 5 |
+  | listed | 0 | 1 | 0 | 0 |
+
+  The tier is the first row, from the top, that the scored set can award and whose gates the metrics pass. F1 and category coverage read the malicious samples that have an attack category; the false-positive rate reads the benign samples. A labelled benign sample is one whose label no scanner gave; the metrics count them as `labelledBenign`, and count the benign samples that carry a scanner's verdict in `metadata.scanVerdict` as `scannerLabelledBenign`. Platinum, gold and silver are **not awardable on this corpus**, in those words and with the reason, when the scored set holds fewer labelled benign samples than the row asks for, or holds a benign sample a scanner labelled: `tiersNotAwardable` on the entry lists each such tier, and the tier given is then listed or a lower row that is awardable, whatever F1 and coverage are. The minimum is 1 / the false-positive gate: the count at which one false positive moves the rate by no more than the gate. A set with no benign sample has a false-positive rate of 0/0, printed as 0; it awards listed only.
+
+  No tier reads another scanner's output. Cohen's kappa against the HackMyAgent baseline is still computed and reported as `kappaVsHMA`, a number no tier reads: until 2026-12-25 platinum also required a kappa of at least 0.85, which graded a scanner partly on how closely it matched that one scanner, and the baseline passed that gate by being the baseline. The baseline is now held to the same rows as every other submission. No tier published here was platinum, so none moves (see [CHANGELOG.md](../CHANGELOG.md)). Kappa is computed on two classes, flagged malicious or not, for observed and chance agreement alike: a `benign` and an `unknown` verdict are the same class, as they are for recall and false-positive rate.
+
+  `scoreSubmission(submission, samples)` returns the tier with the metrics. The tier is disqualified when a scored sample has no result or more than one, or when a result is malformed: not an object, without a string `sampleId`, or with a verdict other than `malicious`, `benign` or `unknown`. The metrics are still computed, and `submissionCheck` gives the number of scored samples and the count and first twenty sample ids of the missing, duplicate, malformed and unknown results. An unknown result, one for an id that `samples` does not hold, is reported and does not disqualify. A kappa baseline is held to the same rule: against one that is not complete, kappa is 0 and `submissionCheck.baselineComplete` is false. `determineTier(metrics)` assigns a tier from metrics alone (F1, false-positive rate, category coverage and the two counts of benign samples), knows nothing about whether the submission was complete and never returns disqualified; the tier of a submission is the `tier` that `scoreSubmission` returns. The tier published for the corpus below is scored on its unlabelled benign set, the benign samples no scanner labeled (`src/benchmark/unlabelled-benign.ts`).
 
 On the bundled corpus, recall is published over the whole malicious class, and F1, precision, false-positive rate, flag rate and tier over the unlabelled benign set only: 3,704 of its 3,881 benign samples were labeled by one of the scanners it compares, and those are not scored (see [Latest Results](#latest-results-pinned-run-2026-10-10-2026-06-05-run-partially-withdrawn-2026-08-09)). `benchmark.determineTier` and `benchmark.TIER_THRESHOLDS` are exported; [Skills Security Benchmark](#skills-security-benchmark) describes them.
 
@@ -371,7 +384,7 @@ console.log(entry.metrics.recall); // 0.7111
 
 The formats of a dataset, a submission, the scored entry and a recorded prediction line are stated as JSON Schemas in [`schemas/`](https://github.com/opena2a-org/oasb/tree/main/schemas), and [`reference/fixtures/`](https://github.com/opena2a-org/oasb/blob/main/reference/README.md) holds small inputs with the entry the engine must return for each, which `scripts/reference-fixtures.test.mjs` holds the engine to; both are in the repository and not in the npm package.
 
-Report only recall from this result. Its precision, F1, FPR and tier read the whole benign class, most of which the scanner under test labeled; `scripts/score-unlabelled-benign.ts` scores those on the unlabelled benign set (see [Latest Results](#latest-results-pinned-run-2026-10-10-2026-06-05-run-partially-withdrawn-2026-08-09)).
+Report only recall from this result. Its precision, F1 and FPR read the whole benign class, most of which the scanner under test labeled, and for that reason its tier is listed, with platinum, gold and silver in `entry.tiersNotAwardable` as not awardable on this corpus; `scripts/score-unlabelled-benign.ts` scores precision, F1, FPR and the tier on the unlabelled benign set (see [Latest Results](#latest-results-pinned-run-2026-10-10-2026-06-05-run-partially-withdrawn-2026-08-09)).
 
 ### Benchmark Runner
 
@@ -407,8 +420,9 @@ under test labeled it. F1, precision, false-positive rate, flag rate and tier be
 it (`src/benchmark/unlabelled-benign.ts`) from the predictions the pinned run recorded in
 `results/2026-10-10-2a89ce5d/corpus-predictions.jsonl`, without rescanning;
 `npx tsx scripts/score-unlabelled-benign.ts` prints them. Flag rate is the share of the 447
-samples flagged malicious, and the tier is `determineTier` with the full pipeline as kappa
-baseline. 177 fixtures we wrote are a small sample: one false positive moves FPR by 0.6 points.
+samples flagged malicious, and the tier is `determineTier` on the set: its 177 labelled benign
+samples are more than the 20 platinum asks for, so every tier is awardable on it. The full
+pipeline is the kappa baseline, and kappa decides no tier. 177 fixtures we wrote are a small sample: one false positive moves FPR by 0.6 points.
 
 | Scanner, pinned run 2026-10-10 (hackmyagent 0.33.2) | Recall | Precision | F1 | FPR | Flag rate | Tier |
 |---------|--------|-----------|----|-----|-----------|------|

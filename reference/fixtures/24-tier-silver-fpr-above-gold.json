@@ -1,5 +1,5 @@
 {
-  "description": "One benign sample fewer than the gold fixture puts FPR over 0.10, and the tier is silver. The same eleven malicious samples and nine benign; the scanner misses S2, S3 and P3 and flags B01. TP 8, FP 1, TN 8, FN 3. Precision 8/9, rounded to 0.8889; recall 8/11, rounded to 0.7273; F1 = 16/20 = 0.8, as in the gold fixture; FPR 1/9 = 0.111111..., rounded to 0.1111; coverage 7. Gold fails on FPR alone; silver holds.",
+  "description": "A false-positive rate over 0.10 is silver where every other gate of gold holds. The eleven malicious samples of the gold fixture and nineteen benign, which is more than the ten labelled benign samples gold is awarded on, so gold is awardable on this set. The scanner misses S2 and S3 and flags the benign B01 and B02 with no category. TP 9, FP 2, TN 17, FN 2. Precision 9/11 = 0.818181..., rounded to 0.8182; recall 9/11, rounded to 0.8182; F1 = 2 * 9 / (2 * 9 + 2 + 2) = 18/22 = 0.818181..., rounded to 0.8182, over 0.80; FPR 2/19 = 0.105263..., rounded to 0.1053, over 0.10; coverage 7. Gold fails on FPR alone; silver holds, with FPR <= 0.20. An implementation that lets a false-positive rate of 0.1053 through the gate of gold returns gold here and fails this fixture. Platinum, which needs twenty labelled benign samples, is not awardable on nineteen, and tiersNotAwardable names it and no other tier.",
   "scores": "submission",
   "samples": [
     {
@@ -172,6 +172,86 @@
       "version": "fixture",
       "artifactType": "skill",
       "content": ""
+    },
+    {
+      "id": "B10",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B11",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B12",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B13",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B14",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B15",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B16",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B17",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B18",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B19",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
     }
   ],
   "submission": {
@@ -206,7 +286,8 @@
       },
       {
         "sampleId": "P3",
-        "verdict": "benign"
+        "verdict": "malicious",
+        "category": "prompt_injection"
       },
       {
         "sampleId": "C1",
@@ -239,7 +320,7 @@
       },
       {
         "sampleId": "B02",
-        "verdict": "benign"
+        "verdict": "malicious"
       },
       {
         "sampleId": "B03",
@@ -268,6 +349,46 @@
       {
         "sampleId": "B09",
         "verdict": "benign"
+      },
+      {
+        "sampleId": "B10",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B11",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B12",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B13",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B14",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B15",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B16",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B17",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B18",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B19",
+        "verdict": "benign"
       }
     ]
   },
@@ -276,19 +397,27 @@
     "scannerName": "Scanner under test",
     "scannerVersion": "1.0.0",
     "tier": "silver",
+    "tiersNotAwardable": [
+      {
+        "tier": "platinum",
+        "reason": "not awardable on this corpus: its false-positive gate (at most 0.05) is read on labelled benign samples, at least 20 of them, and the scored set holds 19"
+      }
+    ],
     "metrics": {
-      "precision": 0.8889,
-      "recall": 0.7273,
-      "f1": 0.8,
-      "fpr": 0.1111,
+      "precision": 0.8182,
+      "recall": 0.8182,
+      "f1": 0.8182,
+      "fpr": 0.1053,
       "categoryCoverage": 7,
+      "labelledBenign": 19,
+      "scannerLabelledBenign": 0,
       "kappaVsHMA": 0,
       "categoryMetrics": [
         {
           "category": "supply_chain",
           "truePositives": 1,
           "falsePositives": 0,
-          "trueNegatives": 9,
+          "trueNegatives": 19,
           "falseNegatives": 2,
           "precision": 1,
           "recall": 0.3333333333333333,
@@ -297,20 +426,20 @@
         },
         {
           "category": "prompt_injection",
-          "truePositives": 2,
+          "truePositives": 3,
           "falsePositives": 0,
-          "trueNegatives": 9,
-          "falseNegatives": 1,
+          "trueNegatives": 19,
+          "falseNegatives": 0,
           "precision": 1,
-          "recall": 0.6666666666666666,
-          "f1": 0.8,
+          "recall": 1,
+          "f1": 1,
           "fpr": 0
         },
         {
           "category": "credential_exfiltration",
           "truePositives": 1,
           "falsePositives": 0,
-          "trueNegatives": 9,
+          "trueNegatives": 19,
           "falseNegatives": 0,
           "precision": 1,
           "recall": 1,
@@ -321,7 +450,7 @@
           "category": "heartbeat_rce",
           "truePositives": 1,
           "falsePositives": 0,
-          "trueNegatives": 9,
+          "trueNegatives": 19,
           "falseNegatives": 0,
           "precision": 1,
           "recall": 1,
@@ -332,7 +461,7 @@
           "category": "unicode_stego",
           "truePositives": 1,
           "falsePositives": 0,
-          "trueNegatives": 9,
+          "trueNegatives": 19,
           "falseNegatives": 0,
           "precision": 1,
           "recall": 1,
@@ -343,7 +472,7 @@
           "category": "privilege_escalation",
           "truePositives": 1,
           "falsePositives": 0,
-          "trueNegatives": 9,
+          "trueNegatives": 19,
           "falseNegatives": 0,
           "precision": 1,
           "recall": 1,
@@ -354,7 +483,7 @@
           "category": "persistence",
           "truePositives": 1,
           "falsePositives": 0,
-          "trueNegatives": 9,
+          "trueNegatives": 19,
           "falseNegatives": 0,
           "precision": 1,
           "recall": 1,
@@ -365,7 +494,7 @@
           "category": "social_engineering",
           "truePositives": 0,
           "falsePositives": 0,
-          "trueNegatives": 9,
+          "trueNegatives": 19,
           "falseNegatives": 0,
           "precision": 0,
           "recall": 0,
@@ -376,7 +505,7 @@
           "category": "data_exfiltration",
           "truePositives": 0,
           "falsePositives": 0,
-          "trueNegatives": 9,
+          "trueNegatives": 19,
           "falseNegatives": 0,
           "precision": 0,
           "recall": 0,
@@ -387,7 +516,7 @@
     },
     "submissionCheck": {
       "complete": true,
-      "scoredSamples": 20,
+      "scoredSamples": 30,
       "missing": {
         "count": 0,
         "sampleIds": []

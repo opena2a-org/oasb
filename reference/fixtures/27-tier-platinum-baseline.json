@@ -1,5 +1,5 @@
 {
-  "description": "The baseline itself passes the kappa gate: its kappa is 1. The 30 samples of the platinum fixture, with the scanner's verdicts scored as the baseline and no baseline submission given. Precision 1, recall 1, F1 1, FPR 0, coverage 9, kappa 1: platinum.",
+  "description": "The baseline is held to the same gates as every other submission. The 30 samples of the platinum fixture, with the scanner's verdicts scored as the baseline and no baseline submission given. Precision 1, recall 1, F1 1, FPR 0, coverage 9, 20 labelled benign samples: platinum. Its kappa is 1, which no tier reads.",
   "scores": "submission",
   "samples": [
     {
@@ -397,12 +397,15 @@
     "scannerName": "Reference scanner",
     "scannerVersion": "1.0.0",
     "tier": "platinum",
+    "tiersNotAwardable": [],
     "metrics": {
       "precision": 1,
       "recall": 1,
       "f1": 1,
       "fpr": 0,
       "categoryCoverage": 9,
+      "labelledBenign": 20,
+      "scannerLabelledBenign": 0,
       "kappaVsHMA": 1,
       "categoryMetrics": [
         {

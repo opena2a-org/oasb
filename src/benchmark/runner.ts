@@ -227,7 +227,7 @@ export async function runBenchmark(
   // Pass 1: run every adapter and collect submissions. We must freeze the HMA
   // baseline BEFORE scoring any adapter, otherwise scoring order decides the
   // Cohen's Kappa reference: a non-HMA adapter scored first would be compared
-  // to no baseline (kappa 0, failing the platinum gate for an unrelated reason).
+  // to no baseline (kappa 0). Kappa is a reported figure; no tier reads it.
   const submissions: ScannerSubmission[] = [];
   for (const adapter of adapters) {
     const results: ScannerResult[] = [];

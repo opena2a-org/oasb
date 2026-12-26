@@ -1,5 +1,5 @@
 {
-  "description": "Recall is credited on the verdict: a malicious sample flagged with no category is a true positive, in the pooled figures and in the row of its own category. Four malicious samples (supply_chain 2, prompt_injection 1, persistence 1), all flagged with no category; four benign, none flagged. TP 4, FP 0, TN 4, FN 0. Precision 1, recall 4/4 = 1, F1 1, FPR 0. Three categories are present and detected: coverage 3, so the tier is listed (silver needs 5). Rows: supply_chain TP 2, prompt_injection TP 1, persistence TP 1, each with recall 1; TN 4 in every row.",
+  "description": "Recall is credited on the verdict: a malicious sample flagged with no category is a true positive, in the pooled figures and in the row of its own category. Four malicious samples (supply_chain 2, prompt_injection 1, persistence 1), all flagged with no category; four benign, none flagged. TP 4, FP 0, TN 4, FN 0. Precision 1, recall 4/4 = 1, F1 1, FPR 0. Three categories are present and detected: coverage 3, so the tier is listed (silver needs 5). The four benign samples are also fewer than the five silver is awarded on, so platinum, gold and silver are each reported as not awardable on this corpus: the fixture that pins the coverage gate of silver by itself is 43. Rows: supply_chain TP 2, prompt_injection TP 1, persistence TP 1, each with recall 1; TN 4 in every row.",
   "scores": "submission",
   "samples": [
     {
@@ -117,12 +117,28 @@
     "scannerName": "Scanner under test",
     "scannerVersion": "1.0.0",
     "tier": "listed",
+    "tiersNotAwardable": [
+      {
+        "tier": "platinum",
+        "reason": "not awardable on this corpus: its false-positive gate (at most 0.05) is read on labelled benign samples, at least 20 of them, and the scored set holds 4"
+      },
+      {
+        "tier": "gold",
+        "reason": "not awardable on this corpus: its false-positive gate (at most 0.1) is read on labelled benign samples, at least 10 of them, and the scored set holds 4"
+      },
+      {
+        "tier": "silver",
+        "reason": "not awardable on this corpus: its false-positive gate (at most 0.2) is read on labelled benign samples, at least 5 of them, and the scored set holds 4"
+      }
+    ],
     "metrics": {
       "precision": 1,
       "recall": 1,
       "f1": 1,
       "fpr": 0,
       "categoryCoverage": 3,
+      "labelledBenign": 4,
+      "scannerLabelledBenign": 0,
       "kappaVsHMA": 0,
       "categoryMetrics": [
         {

@@ -9,6 +9,10 @@
 // The fixtures: every file in reference/fixtures/ has only the members this
 // test knows, its inputs and its expected result validate, and scoreSubmission
 // or scoreUnlabelledBenign returns exactly the expected result.
+// The gates of a tier: each of the four gates of platinum, gold and silver is
+// the only reason for the tier of at least one fixture, which fails when that
+// gate alone is loosened; a description that says a tier fails on one gate
+// alone, and a file name that names one gate, are held to the expected entry.
 // The planted faults: a schema list with one value more, a sample with a
 // label outside the list, an expected F1 off by 0.0001 and an expected tier
 // one step off are each reported; and the rounding fixture fails on a copy of
@@ -72,12 +76,15 @@ async function load(path, name, parent = import.meta.url) {
 
 let types;
 let engine;
+let thresholds;
 
 before(async () => {
   types = await load('../src/benchmark/types.ts', 'ATTACK_CATEGORIES');
   const scoring = await load('../src/benchmark/scoring.ts', 'scoreSubmission');
   const unlabelled = await load('../src/benchmark/unlabelled-benign.ts', 'scoreUnlabelledBenign');
   engine = { scoreSubmission: scoring.scoreSubmission, scoreUnlabelledBenign: unlabelled.scoreUnlabelledBenign };
+  // The object the tier rule reads: scoring.ts gives out the one tier.ts holds.
+  thresholds = scoring.TIER_THRESHOLDS;
 });
 
 // ---------------------------------------------------------------------------
@@ -345,6 +352,14 @@ test('the fixtures cover both scoring functions, a baseline, the baseline itself
   for (const kind of ['missing', 'duplicate', 'unknown']) assert.ok(entries.some((e) => e.submissionCheck[kind].count > 0), kind);
   assert.ok(entries.some((e) => e.metrics.kappaVsHMA < 0));
   assert.ok(entries.some((e) => e.metrics.kappaVsHMA === 0.85 && e.tier === 'platinum'));
+  // No tier reads kappa: platinum under the old gate of 0.85, and for the baseline as for any other.
+  assert.ok(entries.some((e) => e.metrics.kappaVsHMA > 0 && e.metrics.kappaVsHMA < 0.85 && e.tier === 'platinum'));
+  assert.ok(entries.some((e) => e.isHMABaseline && e.tier === 'platinum' && e.metrics.labelledBenign === 20));
+  // A tier with a false-positive gate is not awardable without labelled benign samples, or beside scanner-labelled ones.
+  const perfect = (e) => e.metrics.f1 === 1 && e.metrics.fpr === 0 && e.metrics.categoryCoverage === 9 && e.tier === 'listed';
+  const refused = (e) => e.tiersNotAwardable.map((t) => t.tier).join(' ') === 'platinum gold silver' && e.tiersNotAwardable.every((t) => t.reason.startsWith('not awardable on this corpus: '));
+  assert.ok(entries.some((e) => perfect(e) && refused(e) && e.metrics.labelledBenign === 0 && e.metrics.scannerLabelledBenign === 0));
+  assert.ok(entries.some((e) => perfect(e) && refused(e) && e.metrics.labelledBenign === 19 && e.metrics.scannerLabelledBenign === 1));
   assert.ok(entries.some((e) => e.metrics.f1 === 0.8 && e.metrics.fpr === 0.1 && e.metrics.categoryCoverage === 7 && e.tier === 'gold'));
   assert.ok(entries.some((e) => e.metrics.fpr === 0.0313 && e.metrics.categoryMetrics.some((c) => c.recall === 1 / 3)));
 });
@@ -355,6 +370,144 @@ test('the fixture by reference names the corpus, the predictions of the pinned r
   assert.equal(fixture.predictions.path, 'results/2026-10-10-2a89ce5d/corpus-predictions.jsonl');
   assert.equal(fixture.baselineId, 'hma-pipeline');
   assert.deepEqual(fixture.expected.map((row) => row.adapterId), ['hma-static-pipeline', 'hma-tme-only', 'hma-pipeline']);
+});
+
+// ---------------------------------------------------------------------------
+// The gates of a tier
+// ---------------------------------------------------------------------------
+
+// The tiers with gates, best first, and the tier below each.
+const GATED_TIERS = ['platinum', 'gold', 'silver'];
+const TIER_BELOW = { platinum: 'gold', gold: 'silver', silver: 'listed' };
+// A gate: the threshold that holds it, the figure of the metrics it reads, and
+// how a fixture's file name and its description name it.
+const GATES = {
+  f1: { threshold: 'minF1', metric: 'f1', inName: 'f1-below', inWords: 'F1' },
+  fpr: { threshold: 'maxFPR', metric: 'fpr', inName: 'fpr-above', inWords: 'FPR' },
+  coverage: { threshold: 'minCategoryCoverage', metric: 'categoryCoverage', inName: 'coverage-below', inWords: 'coverage' },
+  'labelled-benign': { threshold: 'minLabelledBenign', metric: 'labelledBenign', inName: 'labelled-benign-below', inWords: 'the number of labelled benign samples' },
+};
+
+/**
+ * The gates of one tier these metrics do not pass. Written here from
+ * docs/pinned-benchmark.md, not read from tier.ts, so that it says what a
+ * fixture claims and not what the engine does.
+ */
+function gatesFailed(metrics, tier) {
+  const t = thresholds[tier];
+  const failed = [];
+  if (metrics.f1 < t.minF1) failed.push('f1');
+  if (metrics.fpr > t.maxFPR) failed.push('fpr');
+  if (metrics.categoryCoverage < t.minCategoryCoverage) failed.push('coverage');
+  if (metrics.scannerLabelledBenign > 0) failed.push('scanner-labelled-benign');
+  else if (metrics.labelledBenign < t.minLabelledBenign) failed.push('labelled-benign');
+  return failed;
+}
+
+/** The fixtures of a complete submission, as [file, fixture]. */
+const scoredOnMetrics = () => fixtureFiles.map((file) => [file, fixtures[file]]).filter(([, f]) => f.scores === 'submission' && f.expected.submissionCheck.complete);
+
+/** The fixtures whose tier is the one below `tier` because `tier` fails on `gate` and on nothing else. */
+const isolating = (tier, gate) => scoredOnMetrics().filter(([, f]) => f.expected.tier === TIER_BELOW[tier] && gatesFailed(f.expected.metrics, tier).join(' ') === gate);
+
+/** Runs `body` with one threshold of the tier rule changed, and puts it back. */
+function withThreshold(tier, key, value, body) {
+  const kept = thresholds[tier][key];
+  thresholds[tier][key] = value;
+  try {
+    return body();
+  } finally {
+    thresholds[tier][key] = kept;
+  }
+}
+
+test('a fixture that says a tier fails on one gate alone fails that tier on that gate and on no other', () => {
+  const claim = /\b(Platinum|Gold|Silver) fails on (F1|FPR|coverage|the number of labelled benign samples) alone\b/g;
+  let claims = 0;
+  for (const [file, fixture] of scoredOnMetrics()) {
+    for (const [, tierWord, gateWords] of fixture.description.matchAll(claim)) {
+      claims++;
+      const tier = tierWord.toLowerCase();
+      const gate = Object.keys(GATES).find((g) => GATES[g].inWords === gateWords);
+      assert.deepEqual(gatesFailed(fixture.expected.metrics, tier), [gate], `${file} says ${tier} fails on ${gateWords} alone`);
+      assert.ok(
+        !fixture.expected.tiersNotAwardable.some((t) => t.tier === tier) || gate === 'labelled-benign',
+        `${file} says ${tier} fails on ${gateWords} alone, and its expected entry reports ${tier} as not awardable`,
+      );
+    }
+  }
+  assert.ok(claims >= 2, `only ${claims} fixtures say a tier fails on one gate alone`);
+  // The claim is made in these words only, so that every such claim is read above.
+  for (const file of fixtureFiles) {
+    const said = fixtures[file].description.match(/\bfails? on [^.;:]*\balone\b/g) ?? [];
+    const read = fixtures[file].description.match(claim) ?? [];
+    assert.equal(said.length, read.length, `${file}: "fails on ... alone" in words this test does not read`);
+  }
+});
+
+test('a fixture named for one gate of a tier has the tier below it, for that gate and no other reason', () => {
+  const named = /^\d\d-tier-(gold|silver|listed)-(f1-below|fpr-above|coverage-below|labelled-benign-below)-(platinum|gold|silver)\.json$/;
+  const found = [];
+  for (const file of fixtureFiles) {
+    // A name that speaks of a gate is written the one way this test reads.
+    if (/-(below|above)-/.test(file)) assert.match(file, named, `${file}: a gate is named as <tier>-<gate>-<the tier above>`);
+    const match = file.match(named);
+    if (!match) continue;
+    const [, awarded, inName, tier] = match;
+    const gate = Object.keys(GATES).find((g) => GATES[g].inName === inName);
+    const { expected } = fixtures[file];
+    assert.equal(TIER_BELOW[tier], awarded, `${file}: ${awarded} is not the tier below ${tier}`);
+    assert.equal(expected.tier, awarded, file);
+    assert.equal(expected.submissionCheck.complete, true, file);
+    assert.deepEqual(gatesFailed(expected.metrics, tier), [gate], `${file}: the gates ${tier} fails`);
+    assert.deepEqual(gatesFailed(expected.metrics, awarded), [], `${file}: ${awarded} passes every gate`);
+    found.push(`${tier} ${gate}`);
+  }
+  // One fixture for each gate of each tier; silver's count of labelled benign
+  // samples is isolated by the fixtures of a tier that is not awardable.
+  const wanted = GATED_TIERS.flatMap((tier) => Object.keys(GATES).map((gate) => `${tier} ${gate}`)).filter((g) => g !== 'silver labelled-benign');
+  assert.deepEqual(found.sort(), wanted.sort());
+});
+
+test('each gate of platinum, gold and silver is the only reason for the tier of a fixture, and that fixture fails when the gate alone is loosened', () => {
+  for (const tier of GATED_TIERS) {
+    for (const [gate, { threshold, metric }] of Object.entries(GATES)) {
+      const pinned = isolating(tier, gate);
+      assert.ok(pinned.length > 0, `no fixture is ${TIER_BELOW[tier]} because ${tier} fails on ${gate} and on nothing else`);
+      for (const [file, fixture] of pinned) {
+        assert.deepEqual(fixtureProblems(file, fixture, engine), [], file);
+        // Loosened as far as the figure of this fixture and no further.
+        const problems = withThreshold(tier, threshold, fixture.expected.metrics[metric], () => fixtureProblems(file, fixture, engine).join('\n'));
+        assert.match(problems, /does not return the expected result/, `${file} passes with the ${gate} gate of ${tier} at ${fixture.expected.metrics[metric]}`);
+        assert.equal(withThreshold(tier, threshold, fixture.expected.metrics[metric], () => engine.scoreSubmission(clone(fixture.submission), clone(fixture.samples)).tier), tier, file);
+      }
+    }
+  }
+});
+
+test('gold with its false-positive gate at 0.15 fails the fixture of a false-positive rate above gold', () => {
+  const [file, fixture] = fixtureNamed('tier-silver-fpr-above-gold');
+  assert.equal(thresholds.gold.maxFPR, 0.1);
+  assert.deepEqual(fixtureProblems(file, fixture, engine), []);
+  assert.ok(!fixture.expected.tiersNotAwardable.some((t) => t.tier === 'gold'), 'gold is reported as not awardable, so its false-positive gate is not what the fixture pins');
+  const loosened = withThreshold('gold', 'maxFPR', 0.15, () => engine.scoreSubmission(clone(fixture.submission), clone(fixture.samples)));
+  // The tier moves, and not only the gate a reason quotes.
+  assert.equal(fixture.expected.tier, 'silver');
+  assert.equal(loosened.tier, 'gold');
+  assert.match(withThreshold('gold', 'maxFPR', 0.15, () => fixtureProblems(file, fixture, engine).join('\n')), /does not return the expected result/);
+});
+
+test('a fixture whose tier is held down by the labelled benign samples alone says so in its description', () => {
+  let held = 0;
+  for (const [file, { description, expected }] of scoredOnMetrics()) {
+    const above = GATED_TIERS.filter((tier) => GATED_TIERS.indexOf(tier) < [...GATED_TIERS, 'listed'].indexOf(expected.tier));
+    const byCount = above.filter((tier) => ['labelled-benign', 'scanner-labelled-benign'].includes(gatesFailed(expected.metrics, tier).join(' ')));
+    if (byCount.length === 0) continue;
+    held++;
+    assert.deepEqual(expected.tiersNotAwardable.map((t) => t.tier).filter((t) => byCount.includes(t)), byCount, file);
+    assert.match(description, /not awardable/, `${file}: ${byCount.join(', ')} would be awarded but for the labelled benign samples, and the description does not say "not awardable"`);
+  }
+  assert.ok(held >= 3, `only ${held} such fixtures`);
 });
 
 // ---------------------------------------------------------------------------
@@ -416,7 +569,7 @@ test('the rounding fixture fails on a copy of the engine that rounds a half to e
   const [file, fixture] = fixtureNamed('rounding-half-up');
   const dir = mkdtempSync(join(tmpdir(), 'oasb-rounding-'));
   try {
-    for (const source of ['types.ts', 'eligibility.ts']) writeFileSync(join(dir, source), read('src', 'benchmark', source));
+    for (const source of ['types.ts', 'eligibility.ts', 'tier.ts']) writeFileSync(join(dir, source), read('src', 'benchmark', source));
     const scoring = read('src', 'benchmark', 'scoring.ts');
     const halfUp = '  return Math.round(n * factor) / factor;';
     assert.ok(scoring.includes(halfUp), 'scoring.ts no longer rounds with Math.round(n * factor) / factor');

@@ -116,7 +116,7 @@ for (const doc of ['BENCHMARK-RESULTS.md', 'docs/pinned-benchmark.md']) {
 test('the tier on the set follows the published thresholds', async () => {
   const scoring = await load('../src/benchmark/scoring.ts', 'determineTier');
   for (const s of Object.values(scores)) {
-    const tier = scoring.determineTier({ f1: s.f1, fpr: s.fpr, categoryCoverage: s.categoryCoverage, kappaVsHMA: s.kappaVsBaseline, precision: s.precision, recall: s.recall, categoryMetrics: [] });
+    const tier = scoring.determineTier({ f1: s.f1, fpr: s.fpr, categoryCoverage: s.categoryCoverage, labelledBenign: s.benignTotal, scannerLabelledBenign: 0, kappaVsHMA: s.kappaVsBaseline, precision: s.precision, recall: s.recall, categoryMetrics: [] });
     assert.equal(tier, s.tier, s.adapterId);
   }
 });

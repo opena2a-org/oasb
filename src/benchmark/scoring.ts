@@ -2,12 +2,13 @@
  * OASB Benchmark Scoring Engine
  *
  * Computes precision, recall, F1, FPR per attack category and in aggregate.
- * Assigns tier based on published thresholds, and the disqualified tier to a
+ * Assigns the tier the rule in tier.ts gives, and the disqualified tier to a
  * submission that does not hold exactly one result per scored sample.
- * Computes Cohen's Kappa vs HMA baseline.
+ * Computes Cohen's Kappa vs HMA baseline, a reported figure no tier reads.
  */
 
-import { eligibleSamples } from './eligibility.js';
+import { eligibleSamples, hasScannerVerdict } from './eligibility.js';
+import { determineTier, tiersNotAwardable } from './tier.js';
 import {
   type AttackCategory,
   type AggregateMetrics,
@@ -22,25 +23,8 @@ import {
   ATTACK_CATEGORIES,
 } from './types.js';
 
-// ============================================================================
-// Tier Thresholds
-// ============================================================================
-
-export interface TierThresholds {
-  minF1: number;
-  maxFPR: number;
-  minCategoryCoverage: number; // out of 9
-  minKappa?: number;           // vs HMA baseline
-}
-
-export const TIER_THRESHOLDS: Record<BenchmarkTier, TierThresholds> = {
-  platinum: { minF1: 0.90, maxFPR: 0.05, minCategoryCoverage: 9, minKappa: 0.85 },
-  gold:     { minF1: 0.80, maxFPR: 0.10, minCategoryCoverage: 7 },
-  silver:   { minF1: 0.65, maxFPR: 0.20, minCategoryCoverage: 5 },
-  listed:   { minF1: 0,    maxFPR: 1.0,  minCategoryCoverage: 0 },
-  // Not reached by metrics: scoreSubmission gives it to an incomplete submission.
-  disqualified: { minF1: 0, maxFPR: 1.0, minCategoryCoverage: 0 },
-};
+export { determineTier, tiersNotAwardable, tierNotAwardableReason, TIER_THRESHOLDS, AWARDED_TIERS, NOT_AWARDABLE } from './tier.js';
+export type { TierThresholds, TierNotAwardable } from './tier.js';
 
 // ============================================================================
 // Scoring Engine
@@ -60,11 +44,17 @@ export const TIER_THRESHOLDS: Record<BenchmarkTier, TierThresholds> = {
  * later of two results for one sample is read. Kappa is 0 against a baseline
  * that is not complete, as it is without one.
  *
+ * The tier reads the labelled samples only (tier.ts). `tiersNotAwardable`
+ * names each tier the scored set cannot award and why: a tier with a
+ * false-positive gate needs labelled benign samples, and a benign sample a
+ * scanner labelled is not one. Kappa is reported in the metrics and decides
+ * no tier, so a baseline and a scanner scored against it are held to the same
+ * gates.
+ *
  * @param isHMABaseline  Marks this submission as the HMA reference baseline.
- *   The baseline's Cohen's Kappa is computed against itself (1.0) and the
- *   kappa gate is treated as satisfied; pass the frozen baseline submission
- *   as `hmaBaseline` for every other scanner so all are compared to the same
- *   reference regardless of scoring order.
+ *   The baseline's Cohen's Kappa is computed against itself (1.0); pass the
+ *   frozen baseline submission as `hmaBaseline` for every other scanner so
+ *   all are compared to the same reference regardless of scoring order.
  */
 export function scoreSubmission(
   submission: ScannerSubmission,
@@ -110,6 +100,7 @@ export function scoreSubmission(
     scannerName: submission.scannerName,
     scannerVersion: submission.scannerVersion,
     tier,
+    tiersNotAwardable: tiersNotAwardable(aggregate),
     metrics: aggregate,
     submissionCheck: { ...check, baselineComplete },
     submittedAt: submission.submittedAt,
@@ -254,6 +245,11 @@ function computeCategoryMetrics(
  * scanner detected at least once. Tier thresholds (9/7/5) assume the canonical
  * full 9-category dataset; a partial dataset caps coverage to the categories it
  * contains.
+ *
+ * `labelledBenign` and `scannerLabelledBenign` split the benign samples counted
+ * here by where the label comes from. The rates above read both; the tier rule
+ * reads the two counts and awards no tier with a false-positive gate on a set
+ * that holds the second kind.
  */
 function computeAggregateMetrics(
   samples: Map<string, BenchmarkSample>,
@@ -264,12 +260,15 @@ function computeAggregateMetrics(
   const categoryCoverage = categoriesPresent.filter(c => c.recall > 0).length;
 
   let tp = 0, fp = 0, tn = 0, fn = 0;
+  let labelledBenign = 0, scannerLabelledBenign = 0;
   for (const [sampleId, sample] of samples) {
     const saysMalicious = results.get(sampleId)?.verdict === 'malicious';
     if (sample.label === 'malicious') {
       if (saysMalicious) tp++; else fn++;
     } else if (sample.label === 'benign') {
       if (saysMalicious) fp++; else tn++;
+      // Whose label it is, for the tier rule: a label a scanner gave is not truth.
+      if (hasScannerVerdict(sample)) scannerLabelledBenign++; else labelledBenign++;
     }
     // edge_case samples are excluded from precision/recall/FPR.
   }
@@ -285,6 +284,8 @@ function computeAggregateMetrics(
     f1: round(f1, 4),
     fpr: round(fpr, 4),
     categoryCoverage,
+    labelledBenign,
+    scannerLabelledBenign,
     kappaVsHMA: 0,
     categoryMetrics: categories,
   };
@@ -332,30 +333,6 @@ function computeCohensKappa(
 
   if (pe >= 1) return 1;
   return round((po - pe) / (1 - pe), 4);
-}
-
-/**
- * Determine benchmark tier from aggregate metrics alone. It knows nothing about
- * whether the submission behind them was complete, and never returns
- * `disqualified`: the tier of a submission is the `tier` of the entry
- * scoreSubmission returns.
- */
-export function determineTier(metrics: AggregateMetrics): BenchmarkTier {
-  const tiers: BenchmarkTier[] = ['platinum', 'gold', 'silver', 'listed'];
-
-  for (const tier of tiers) {
-    const thresholds = TIER_THRESHOLDS[tier];
-    if (
-      metrics.f1 >= thresholds.minF1 &&
-      metrics.fpr <= thresholds.maxFPR &&
-      metrics.categoryCoverage >= thresholds.minCategoryCoverage &&
-      (!thresholds.minKappa || metrics.kappaVsHMA >= thresholds.minKappa)
-    ) {
-      return tier;
-    }
-  }
-
-  return 'listed';
 }
 
 function round(n: number, decimals: number): number {
