@@ -4,10 +4,11 @@
 // benchmark tests.
 //
 // The tests stage the files package.json publishes, build src/ into its
-// dist/ with tsc, and pack it with `npm pack`. Each test installs the tarball
+// dist/ with tsc, and pack it with `npm pack`. The tarball is installed once
 // with `npm install --offline --omit=optional` into a new, empty project with
 // an empty npm cache, so no test reaches the registry: the package has no
-// dependency but its optional ones. Where the README's install line names
+// dependency but its optional ones. Each test gets a copy of that project,
+// as the one install left it. Where the README's install line names
 // arp-guard, the test links the arp-guard `npm ci` installed in this
 // checkout into the project, in place of the one npm fetches from the
 // registry. `npm run smoke` (scripts/check-documented-commands.mjs) runs the
@@ -66,15 +67,28 @@ before(() => {
 
 after(() => rmSync(base, { recursive: true, force: true }));
 
-// A new project with the tarball installed as `npm install @opena2a/oasb
-// --omit=optional` installs it, and each of `links` linked from this
-// checkout's node_modules. The README example is written into it compiled
-// to example.cjs and as written to example.ts.
+// The project the tarball was installed into as `npm install @opena2a/oasb
+// --omit=optional` installs it, made by the first test that asks for it:
+// one install serves every test, each of which reads a copy of it.
+let installed;
+function installedProject() {
+  if (installed) return installed;
+  const dir = join(base, 'installed');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: 'oasb-installed', version: '0.0.0', private: true }, null, 2)}\n`);
+  npm(['install', tarball, '--omit=optional'], dir);
+  installed = dir;
+  return dir;
+}
+
+// A new project that holds what that install left, and each of `links`
+// linked from this checkout's node_modules. The README example is written
+// into it compiled to example.cjs and as written to example.ts.
 function project(name, links = []) {
   const dir = join(base, name);
-  mkdirSync(dir);
-  writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: `oasb-${name}`, version: '0.0.0', private: true }, null, 2)}\n`);
-  npm(['install', tarball, '--omit=optional'], dir);
+  cpSync(installedProject(), dir, { recursive: true, verbatimSymlinks: true });
+  const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ ...manifest, name: `oasb-${name}` }, null, 2)}\n`);
   for (const pkg of links) symlinkSync(join(repo, 'node_modules', pkg), join(dir, 'node_modules', pkg), 'dir');
   writeFileSync(join(dir, 'example.cjs'), compileLibraryExample(ts, section.code));
   writeFileSync(join(dir, 'example.ts'), `${section.code}\n`);
