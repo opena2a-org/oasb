@@ -661,7 +661,23 @@ describe('pinned run', () => {
     expect(summary.corpus.adapters['hma-pipeline']).toMatchObject({ name: 'HMA Full Pipeline (AST + NanoMind v0.0.1-test)', version: '9.9.9' });
 
     const record = JSON.parse(readFileSync(join(runDir, 'record.json'), 'utf-8'));
-    expect(record.schema).toBe('oasb-pinned-run/v2');
+    expect(record.schema).toBe('oasb-pinned-run/v3');
+    // Each output file by name, sha256 and number of lines, and the digests of the verdicts.
+    const written = (file: string) => {
+      const bytes = readFileSync(join(runDir, file));
+      return { file, sha256: sha256(bytes), lines: bytes.toString('utf-8').split('\n').length - 1 };
+    };
+    expect(record.outputs).toEqual({
+      corpusPredictions: { ...written('corpus-predictions.jsonl'), lines: 15 },
+      dvaaPredictions: { ...written('dvaa-predictions.jsonl'), lines: 2 },
+      summary: written('summary.json'),
+    });
+    const digestOf = (lines: string[]) => sha256(lines.sort().map(l => `${l}\n`).join(''));
+    expect(record.verdictDigest).toEqual({
+      corpus: digestOf(corpus.map(p => `${p.adapterId}\t${p.sampleId}\t${p.verdict}`)),
+      dvaa: digestOf(['prompt-hijack\ttrue', 'quiet-config\tfalse']),
+    });
+    expect((await run(fx, {}, ['--verify', runDir])).code).toBe(0);
     expect(record.nanomindUse).toEqual(use({ modelInferences: 14, daemonRequests: 4 }));
     // The run totals line the command prints.
     expect(r.out).toContain(

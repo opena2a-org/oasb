@@ -19,3 +19,13 @@ export function isEligibleSample(sample: BenchmarkSample): boolean {
 export function eligibleSamples(samples: BenchmarkSample[]): BenchmarkSample[] {
   return samples.filter(isEligibleSample);
 }
+
+/**
+ * Whether a scanner's verdict gave this sample its label (the registry export
+ * records it as `metadata.scanVerdict`). Such a label is not ground truth: the
+ * tier rule counts a benign sample that has one apart from the labelled ones.
+ */
+export function hasScannerVerdict(sample: BenchmarkSample): boolean {
+  const verdict = sample.metadata?.scanVerdict;
+  return verdict !== undefined && verdict !== null;
+}

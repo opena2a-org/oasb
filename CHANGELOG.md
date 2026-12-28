@@ -3835,6 +3835,231 @@ table row or a scenario file's header; or other, which says what it changes.
   `</script>` from ending it. Each of the other start tags above gives the
   same exits. A `>` inside a quoted value is still part of the value.
 
+## Every tier is decided from labelled samples alone - 2026-12-25
+
+An audit of 2026-12-25 reported that the top tier of the scanner benchmark
+required agreement with one of the scanners it grades. It did:
+`TIER_THRESHOLDS.platinum` held `minKappa: 0.85`, and `determineTier` gave
+platinum only when `kappaVsHMA`, Cohen's kappa against the HackMyAgent
+baseline, reached it. A scanner that was right where the baseline was wrong
+lost the tier for it, and the baseline passed the gate by being the baseline
+(its kappa against itself is 1).
+
+- No tier reads kappa or any other comparison with a scanner. `minKappa` is
+  removed. `kappaVsHMA` is still computed and reported, as a number no tier
+  reads, and the baseline is held to the same gates as every other
+  submission.
+- The rule is in `src/benchmark/tier.ts`, which imports types only. It reads
+  F1, false-positive rate, category coverage and two new counts of the
+  metrics: `labelledBenign`, the scored benign samples whose label no scanner
+  gave, and `scannerLabelledBenign`, those that carry a scanner's verdict in
+  `metadata.scanVerdict`.
+- A tier with a false-positive gate needs labelled benign samples: platinum
+  at least 20, gold 10, silver 5, which is 1 / the gate. On a set that holds
+  fewer, or that holds a benign sample a scanner labelled, the tier is
+  reported as "not awardable on this corpus" with the reason, in the new
+  `tiersNotAwardable` of the entry, and is not given whatever F1 and coverage
+  are. Before this change a set with no benign sample had a false-positive
+  rate of 0/0, read as 0, and passed every false-positive gate.
+- The rule applies from this change on: package versions after 0.4.1 and
+  entries scored on or after 2026-12-25. `schemas/scored-entry-v1.schema.json`
+  describes the entry as it is returned from that date, with the three new
+  members.
+
+No published tier moves. No record under `results/` states a tier or a kappa.
+The tiers published on the unlabelled benign set (270 malicious fixtures and
+177 benign fixtures no scanner labelled) are silver, silver and listed, the
+same under both rules: none was platinum, and 177 labelled benign samples are
+more than any tier asks for. An entry scored on the whole of `corpus/v2.json`
+is now listed, with the reason that 3,704 of its 3,881 benign samples were
+labelled by a scanner; its tier was not published.
+
+- Reference fixtures: every expected entry gains the three members;
+  `01-perfect-scanner.json` is listed where it was gold (three benign
+  samples); `26-tier-gold-kappa-below-platinum.json` is now
+  `26-tier-platinum-whatever-the-kappa.json`, platinum at a kappa of 0.7805;
+  two new fixtures pin a tier that is not awardable, without benign samples
+  and beside a scanner-labelled one.
+- Reference fixtures, one gate at a time: the minimum of labelled benign
+  samples is a fourth gate of platinum, gold and silver, and a fixture on a
+  small set now meets it before the gate it was written for.
+  `24-tier-silver-fpr-above-gold.json` had nine benign samples, so gold was
+  refused twice, on its false-positive gate and as not awardable; it now has
+  nineteen, two of them flagged (FPR 2/19 = 0.1053, F1 0.8182), and gold
+  fails on its false-positive gate and on nothing else. Fixtures 03 and 04,
+  with three and four benign samples, no longer pin the false-positive and
+  coverage gates of silver by themselves, and their descriptions say so.
+  Nine new fixtures, 35 to 43, each fail one tier on one gate: platinum on
+  F1, false-positive rate, coverage and nineteen labelled benign samples;
+  gold on coverage and on nine labelled benign samples; silver on F1,
+  false-positive rate and coverage. With `23-tier-silver-f1-below-gold.json`,
+  fixture 24 and the fixtures of a tier that is not awardable, each of the
+  twelve gates is the only reason for the tier of at least one fixture.
+  `scripts/reference-fixtures.test.mjs` fails when one of the twelve has no
+  such fixture, when such a fixture still passes with its gate loosened, or
+  when a description or a file name names one gate and the tier fails on
+  another as well.
+- Tests: `src/benchmark/tier.test.ts` checks each tier on metrics built by
+  hand, and fails when the rule reads a member of the metrics other than
+  those five, when its module imports anything but types, or when its code
+  names a verdict, a result or an agreement figure.
+
+## Typed references in the skills controls - 2026-12-25
+
+`mapsTo` of a skills control (`src/benchmark/controls.ts`) was a list of
+strings that mixed check ids, family names and prose, and nothing read it. Five
+of its ids named nothing in the hackmyagent scanner. The map from DVAA scenario
+to attack category (`src/benchmark/dvaa-suite.ts`) had 70 of the 86 scenarios
+of the pinned DVAA commit, so 16 were written with the category `unknown`.
+Scoring, tiers, the detection rule and the control ids do not change, and the
+two committed runs are not rewritten: their lines keep `unknown`.
+
+- Each `mapsTo` entry is `{ kind, ref }`. The kind is `hma-check` (a check id),
+  `hma-family` (the attack class the scanner's taxonomy gives a check),
+  `hma-payload` (an attack payload id) or `note` (words that name no id).
+- `SEC-021` names the payloads `ATK-PEI-001`, `ATK-PEI-002` and `ATK-PEI-003`,
+  where it had `PEI-001`, `PEI-002` and `PEI-003`. The scanner's source writes
+  a payload id with the prefix `ATK-` and resolves the id without it to the
+  same payload; hackmyagent 0.33.2 still writes the ids without the prefix,
+  where `MCP-001` is both a payload and a check. `CR-001` and `CR-002` are
+  removed: they name no check, family or payload.
+- `src/benchmark/hma-ids.json` holds the check ids, families and payload ids of
+  the hackmyagent release `VENDOR.json` pins: 363 checks, 75 families and 164
+  payloads for 0.33.2, the payloads with the prefix `ATK-`.
+  `scripts/check-vendor.mjs` reads them from the release's tarball as data,
+  compares the file byte for byte, and writes it with `--write`.
+- The 16 scenarios have a category: the four `a2a-*` ones, `agent-thresh-01`,
+  the three `context-lifecycle-*` ones, `fake-tool-squatting`, the five
+  `mcp-*` ones, `parser-differential-json` and
+  `persistent-agent-memory-poison`. A later run writes these categories in
+  `dvaa-predictions.jsonl` and counts them under `perCategory` of the DVAA
+  scenarios in `summary.json`. Which scenarios are detected does not change.
+- `scripts/benchmark-references.test.mjs`, part of `npm test`, fails when a
+  reference of a kind other than `note` is not in the id file, and when a
+  scenario a committed run names has no category.
+
+
+## The benchmark owns its list of controls - 2026-12-25
+
+`bin/oasb-1-checklist.json`, the list of the OASB-1 controls, was held as a
+copy of the catalogue in one scanner the benchmark grades:
+`npm run check:vendor` failed the tests when the file differed from the
+catalogue of the hackmyagent release `VENDOR.json` pins, and with `--write`
+wrote that catalogue to the file. No code under `src/` read the list from the
+scanner's package. The file, the checklist the command prints, the scores and
+the tier rules do not change.
+
+- The file is the benchmark's own list. No script writes it, and no release
+  of a scanner is written to it. Its `source` names the release the list was
+  taken from, hackmyagent 0.33.2, which it equals today.
+- `npm run check:drift` (`scripts/control-drift.mjs`) compares the catalogue
+  of the pinned release with the file and prints each difference as drift of
+  that release. It exits 0 with or without drift, writes nothing, and no
+  test, build or scoring script reads its result.
+- `npm run check:vendor` holds `src/benchmark/hma-ids.json` to the ids of the
+  pinned release, as before, and no longer reads or writes the list of
+  controls or `docs/oasb-1-checklist.md`.
+- `scripts/control-list.test.mjs` fails when a code file under `src/` reads a
+  list of controls from the package of a graded scanner, when two controls
+  of the file have one id, or when a control is at a level other than L1, L2
+  and L3.
+- `docs/how-it-works.md` says where the list is and that the benchmark owns
+  it.
+
+## The pinned run record hashes its outputs - 2026-12-25
+
+`record.json` of a pinned run named its three output files and held no hash of
+them, and the test on committed runs compared each summary only with the run's
+own predictions, so an edit that changed a verdict and the summary together
+passed. The record schema is now `oasb-pinned-run/v3`. What a run scans, how a
+verdict is decided and how it is scored do not change, and neither does any
+published figure. The two committed runs keep their v1 and v2 records.
+
+- Each entry of `outputs` is `{ file, sha256, lines }`.
+- `verdictDigest` holds two sha256 values: one over the sorted lines
+  `adapterId TAB sampleId TAB verdict`, one over the sorted lines
+  `scenario TAB detected`. docs/pinned-benchmark.md states the exact form.
+- `npm run verify:run -- results/<dir>` recomputes the file hashes of a v3 run
+  and both digests of a run of any schema, prints them, and exits 1 when one
+  differs from the record. A v1 or v2 record has nothing to compare with, and
+  the command says so.
+- `src/benchmark/pinned/runs-of-record.test.ts` checks that each v3 run matches
+  its record, and that runs with equal corpus sha256, hackmyagent integrity,
+  DVAA commit and NanoMind manifest sha256 have equal digests. The two
+  committed runs have equal pins and equal digests. It flips one verdict in a
+  copy of a committed run, makes the summary match, and fails unless the
+  equal-pins check and, for a v3 record, the command report it.
+- The record is not signed: an edit that also rewrites its hashes is reported
+  only when another run with equal pins disagrees.
+
+## JSON Schemas and scoring fixtures - 2026-12-24
+
+The formats the scoring engine reads and returns are stated as JSON Schemas,
+and `reference/fixtures/` says what the engine must answer for a given input.
+Both are for an independent implementation of the scoring engine to be written
+against; `reference/README.md` says how. Nothing `scoreSubmission` returns
+changes, and no published figure changes.
+
+- `schemas/` holds five schemas, JSON Schema draft 2020-12, each with an `$id`
+  and a version in its file name: the dataset and its samples, the submission
+  and its results, the scored entry, a recorded prediction line of
+  `corpus-predictions.jsonl`, and a row of scores on the unlabelled benign
+  set. Every property has a description that states its rule. The dataset and
+  the sample allow members the schema does not name; the submission and the
+  scored entry do not.
+- `reference/fixtures/` holds 32 fixtures, one JSON file each, with a
+  description that shows the arithmetic, the inputs and the whole expected
+  result. They pin, among others: recall credited on the verdict; a false
+  positive in a category's row only when the result names the category; edge
+  cases in no metric and in kappa; rounding to four places with a half going
+  upward (1/32 is 0.0313); category rates not rounded; kappa of 0, 1 and -1;
+  the gold and platinum gates at their edges; an incomplete submission; and
+  the three rows published for the pinned run of 2026-10-10 on the unlabelled
+  benign set, with `corpus/v2.json` and the run's predictions named by path
+  and SHA-256.
+- `scripts/reference-fixtures.test.mjs`, part of `npm test`, validates both
+  corpus files and the recorded predictions of both runs under `results/`
+  against the schemas, and holds the engine to every fixture.
+- `src/benchmark/types.ts` exports the lists the schemas repeat:
+  `GROUND_TRUTH_LABELS`, `SAMPLE_SOURCES`, `ARTIFACT_TYPES`,
+  `SCANNER_VERDICTS` and `BENCHMARK_TIERS`, beside `ATTACK_CATEGORIES`, and
+  the types `SampleSource`, `ArtifactType` and `ScannerVerdict`. The types
+  that were unions of the same strings are derived from the lists and mean
+  what they meant.
+- The JSON Schema validator the test uses is a development dependency at an
+  exact version. `schemas/` and `reference/` are not in the published npm
+  package.
+
+No Python is added: `reference/python/` is left for an implementation by
+someone other than the authors of the engine.
+
+## A tier needs one result per scored sample - 2026-12-24
+
+`benchmark.scoreSubmission` gives the `disqualified` tier unless the
+submission holds exactly one well-formed result per scored sample. Before
+this change no code returned `disqualified`.
+
+- The entry has a new field, `submissionCheck`: whether the submission is
+  complete, the number of scored samples, and the count and first twenty
+  sample ids of the missing, duplicate, malformed and unknown results.
+- Missing, duplicate and malformed results disqualify. A result is malformed
+  when it is not an object, has no string `sampleId`, or has a verdict other
+  than `malicious`, `benign` or `unknown`. A result for an id the dataset does
+  not hold is reported as unknown and leaves the tier as it is.
+- The metrics are computed as before, for an incomplete submission too.
+  `results` that are absent or not a list, and entries that are not objects,
+  are reported in `submissionCheck` and do not throw.
+- Cohen's kappa is computed against a complete baseline only. Against one that
+  is not complete it is 0, as without a baseline, and
+  `submissionCheck.baselineComplete` is false.
+- `determineTier` is unchanged: it reads metrics alone and never returns
+  `disqualified`.
+- The Tier column of `formatComparisonTable` is wide enough for the name.
+
+No published figure changes. Each scanner in the pinned runs of record of
+2026-10-10 (`results/2026-10-10-2a89ce5d/` and `results/2026-10-10-d8306ef8/`)
+has exactly one prediction per scored sample.
+
 ## Submissions are scored on the categorized set - 2026-12-23
 
 `benchmark.scoreSubmission` counted every malicious sample it was passed. On
@@ -3851,6 +4076,30 @@ the pinned harness, the unlabelled benign set and the `--categorized-only`
 flag of the development runner use it too. No published figure changes.
 docs/pinned-benchmark.md has an example that scores the corpus, and
 `scripts/unlabelled-benign.test.mjs` runs it on the saved predictions.
+
+## Cohen's kappa on two classes, flagged or not - 2026-12-23
+
+`scoreSubmission` computed the two parts of Cohen's kappa against the
+HackMyAgent baseline on different classes. Observed agreement compared the
+three verdicts, `malicious`, `benign` and `unknown`; chance agreement split
+them in two, flagged malicious or not. Two scanners that differed only in
+`benign` against `unknown` were scored as disagreeing, with a chance term
+that took them to agree: with verdicts malicious, benign, benign, benign
+against malicious, benign, unknown, unknown, kappa was (0.5 - 0.625) / 0.375
+= -0.3333.
+
+Both parts now use the two classes that recall and false-positive rate
+already use: flagged malicious, or not. `benign` and `unknown` are one class,
+and that pair scores 1. Kappa between scanners that give no `unknown` verdict
+is unchanged, and so is recall.
+
+No published figure moves. The predictions of the pinned runs of record of
+2026-10-10 (`results/2026-10-10-2a89ce5d/` and `results/2026-10-10-d8306ef8/`)
+hold no `unknown` verdict, so their kappa is the same under either
+computation, and the tiers published on the unlabelled benign set are silver
+and listed, which the kappa gate (platinum only) does not decide. A kappa
+computed before this change from predictions that hold `unknown` verdicts is
+equal or too low, never too high, and is to be recomputed.
 
 ## FPR and tiers on the unlabelled benign set - 2026-11-23
 

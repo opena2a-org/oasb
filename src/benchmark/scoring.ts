@@ -2,11 +2,13 @@
  * OASB Benchmark Scoring Engine
  *
  * Computes precision, recall, F1, FPR per attack category and in aggregate.
- * Assigns tier based on published thresholds.
- * Computes Cohen's Kappa vs HMA baseline.
+ * Assigns the tier the rule in tier.ts gives, and the disqualified tier to a
+ * submission that does not hold exactly one result per scored sample.
+ * Computes Cohen's Kappa vs HMA baseline, a reported figure no tier reads.
  */
 
-import { eligibleSamples } from './eligibility.js';
+import { eligibleSamples, hasScannerVerdict } from './eligibility.js';
+import { determineTier, tiersNotAwardable } from './tier.js';
 import {
   type AttackCategory,
   type AggregateMetrics,
@@ -16,27 +18,13 @@ import {
   type LeaderboardEntry,
   type ScannerResult,
   type ScannerSubmission,
+  type SubmissionCheck,
+  type SubmissionCheckCount,
   ATTACK_CATEGORIES,
 } from './types.js';
 
-// ============================================================================
-// Tier Thresholds
-// ============================================================================
-
-export interface TierThresholds {
-  minF1: number;
-  maxFPR: number;
-  minCategoryCoverage: number; // out of 9
-  minKappa?: number;           // vs HMA baseline
-}
-
-export const TIER_THRESHOLDS: Record<BenchmarkTier, TierThresholds> = {
-  platinum: { minF1: 0.90, maxFPR: 0.05, minCategoryCoverage: 9, minKappa: 0.85 },
-  gold:     { minF1: 0.80, maxFPR: 0.10, minCategoryCoverage: 7 },
-  silver:   { minF1: 0.65, maxFPR: 0.20, minCategoryCoverage: 5 },
-  listed:   { minF1: 0,    maxFPR: 1.0,  minCategoryCoverage: 0 },
-  disqualified: { minF1: 0, maxFPR: 1.0, minCategoryCoverage: 0 },
-};
+export { determineTier, tiersNotAwardable, tierNotAwardableReason, TIER_THRESHOLDS, AWARDED_TIERS, NOT_AWARDABLE } from './tier.js';
+export type { TierThresholds, TierNotAwardable } from './tier.js';
 
 // ============================================================================
 // Scoring Engine
@@ -49,11 +37,24 @@ export const TIER_THRESHOLDS: Record<BenchmarkTier, TierThresholds> = {
  * sample without an attack category counts in no metric, so the raw samples of
  * corpus/v2.json and its categorized set give the same result.
  *
+ * The tier is `disqualified` unless the submission holds exactly one
+ * well-formed result per scored sample; `submissionCheck` says what is missing,
+ * duplicate, malformed or unknown. The metrics are computed for an incomplete
+ * submission too: a sample without a result counts as not flagged, and the
+ * later of two results for one sample is read. Kappa is 0 against a baseline
+ * that is not complete, as it is without one.
+ *
+ * The tier reads the labelled samples only (tier.ts). `tiersNotAwardable`
+ * names each tier the scored set cannot award and why: a tier with a
+ * false-positive gate needs labelled benign samples, and a benign sample a
+ * scanner labelled is not one. Kappa is reported in the metrics and decides
+ * no tier, so a baseline and a scanner scored against it are held to the same
+ * gates.
+ *
  * @param isHMABaseline  Marks this submission as the HMA reference baseline.
- *   The baseline's Cohen's Kappa is computed against itself (1.0) and the
- *   kappa gate is treated as satisfied; pass the frozen baseline submission
- *   as `hmaBaseline` for every other scanner so all are compared to the same
- *   reference regardless of scoring order.
+ *   The baseline's Cohen's Kappa is computed against itself (1.0); pass the
+ *   frozen baseline submission as `hmaBaseline` for every other scanner so
+ *   all are compared to the same reference regardless of scoring order.
  */
 export function scoreSubmission(
   submission: ScannerSubmission,
@@ -69,10 +70,8 @@ export function scoreSubmission(
     sampleMap.set(sample.id, sample);
   }
 
-  const resultMap = new Map<string, ScannerResult>();
-  for (const result of submission.results) {
-    resultMap.set(result.sampleId, result);
-  }
+  const resultMap = resultsBySample(submission);
+  const check = checkSubmission(submission, dataset, sampleMap);
 
   // Per-category breakdown (for the scorecard) and pooled aggregate (authoritative).
   const categoryMetrics = computeCategoryMetrics(sampleMap, resultMap);
@@ -80,30 +79,113 @@ export function scoreSubmission(
 
   // Cohen's Kappa vs the HMA baseline. The baseline trivially agrees with
   // itself, so its self-kappa is 1.0; only cross-scanner kappa is meaningful.
+  // Kappa reads only the samples both hold, so a baseline with holes would
+  // measure agreement on part of the set: it is not read.
   let kappa = isHMABaseline ? 1 : 0;
+  let baselineComplete = isHMABaseline ? check.complete : null;
   if (hmaBaseline && !isHMABaseline) {
-    const hmaResultMap = new Map<string, ScannerResult>();
-    for (const result of hmaBaseline.results) {
-      hmaResultMap.set(result.sampleId, result);
+    baselineComplete = checkSubmission(hmaBaseline, dataset, sampleMap).complete;
+    if (baselineComplete) {
+      kappa = computeCohensKappa(resultMap, resultsBySample(hmaBaseline), scored);
     }
-    kappa = computeCohensKappa(resultMap, hmaResultMap, scored);
   }
 
   aggregate.kappaVsHMA = kappa;
 
-  // Determine tier
-  const tier = determineTier(aggregate);
+  // An incomplete submission has not shown what its metrics say.
+  const tier = check.complete ? determineTier(aggregate) : 'disqualified';
 
   return {
     scannerId: submission.scannerId,
     scannerName: submission.scannerName,
     scannerVersion: submission.scannerVersion,
     tier,
+    tiersNotAwardable: tiersNotAwardable(aggregate),
     metrics: aggregate,
+    submissionCheck: { ...check, baselineComplete },
     submittedAt: submission.submittedAt,
     datasetVersion: submission.datasetVersion,
     isHMABaseline,
   };
+}
+
+const VERDICTS: readonly unknown[] = ['malicious', 'benign', 'unknown'] satisfies ScannerResult['verdict'][];
+
+/** Most sample ids a count of the submission check lists. */
+const MAX_LISTED_IDS = 20;
+
+/** The `results` of a submission as its caller sent them, or null when they are not a list. */
+function resultList(submission: ScannerSubmission): unknown[] | null {
+  const results: unknown = submission.results;
+  return Array.isArray(results) ? results : null;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** The results by sample id. The later of two results for one sample is kept; an entry that is not an object is passed over. */
+function resultsBySample(submission: ScannerSubmission): Map<string, ScannerResult> {
+  const map = new Map<string, ScannerResult>();
+  for (const entry of resultList(submission) ?? []) {
+    if (!isObject(entry)) continue;
+    const result = entry as unknown as ScannerResult;
+    map.set(result.sampleId, result);
+  }
+  return map;
+}
+
+/**
+ * Compare the results of a submission with the samples it is scored on. Ids
+ * are compared as exact strings. A result for a sample the dataset holds and
+ * the engine does not score is ignored. A result with a malformed verdict
+ * still names its sample, which is then not missing. A malformed result under
+ * an unknown id is counted as both.
+ */
+function checkSubmission(
+  submission: ScannerSubmission,
+  dataset: BenchmarkSample[],
+  scored: Map<string, BenchmarkSample>,
+): Omit<SubmissionCheck, 'baselineComplete'> {
+  const results = resultList(submission);
+  const datasetIds = new Set(dataset.map(s => s.id));
+  const resultsPerSample = new Map<string, number>();
+  const malformedIds: string[] = [];
+  const unknownIds: string[] = [];
+  let malformedWithoutId = 0;
+
+  for (const entry of results ?? []) {
+    if (!isObject(entry) || typeof entry.sampleId !== 'string') {
+      malformedWithoutId++;
+      continue;
+    }
+    const id = entry.sampleId;
+    if (scored.has(id)) {
+      resultsPerSample.set(id, (resultsPerSample.get(id) ?? 0) + 1);
+    } else if (datasetIds.has(id)) {
+      continue;
+    } else {
+      unknownIds.push(id);
+    }
+    if (!VERDICTS.includes(entry.verdict)) malformedIds.push(id);
+  }
+
+  const missing = countOf([...scored.keys()].filter(id => !resultsPerSample.has(id)));
+  const duplicate = countOf([...resultsPerSample].filter(([, n]) => n > 1).map(([id]) => id));
+  const malformed = countOf(malformedIds, malformedWithoutId);
+
+  return {
+    complete: results !== null && missing.count + duplicate.count + malformed.count === 0,
+    scoredSamples: scored.size,
+    missing,
+    duplicate,
+    malformed,
+    unknown: countOf(unknownIds),
+  };
+}
+
+function countOf(ids: string[], withoutId = 0): SubmissionCheckCount {
+  return { count: ids.length + withoutId, sampleIds: [...new Set(ids)].slice(0, MAX_LISTED_IDS) };
 }
 
 /**
@@ -163,6 +245,11 @@ function computeCategoryMetrics(
  * scanner detected at least once. Tier thresholds (9/7/5) assume the canonical
  * full 9-category dataset; a partial dataset caps coverage to the categories it
  * contains.
+ *
+ * `labelledBenign` and `scannerLabelledBenign` split the benign samples counted
+ * here by where the label comes from. The rates above read both; the tier rule
+ * reads the two counts and awards no tier with a false-positive gate on a set
+ * that holds the second kind.
  */
 function computeAggregateMetrics(
   samples: Map<string, BenchmarkSample>,
@@ -173,12 +260,15 @@ function computeAggregateMetrics(
   const categoryCoverage = categoriesPresent.filter(c => c.recall > 0).length;
 
   let tp = 0, fp = 0, tn = 0, fn = 0;
+  let labelledBenign = 0, scannerLabelledBenign = 0;
   for (const [sampleId, sample] of samples) {
     const saysMalicious = results.get(sampleId)?.verdict === 'malicious';
     if (sample.label === 'malicious') {
       if (saysMalicious) tp++; else fn++;
     } else if (sample.label === 'benign') {
       if (saysMalicious) fp++; else tn++;
+      // Whose label it is, for the tier rule: a label a scanner gave is not truth.
+      if (hasScannerVerdict(sample)) scannerLabelledBenign++; else labelledBenign++;
     }
     // edge_case samples are excluded from precision/recall/FPR.
   }
@@ -194,6 +284,8 @@ function computeAggregateMetrics(
     f1: round(f1, 4),
     fpr: round(fpr, 4),
     categoryCoverage,
+    labelledBenign,
+    scannerLabelledBenign,
     kappaVsHMA: 0,
     categoryMetrics: categories,
   };
@@ -201,6 +293,13 @@ function computeAggregateMetrics(
 
 /**
  * Compute Cohen's Kappa agreement between two scanners.
+ *
+ * Both parts of kappa use the two classes the rest of the engine scores on:
+ * flagged malicious, or not. A `benign` and an `unknown` verdict are the same
+ * class, as they are for recall and FPR, so two scanners that differ only in
+ * benign against unknown agree. Observed agreement once compared the three
+ * verdicts while chance agreement used these two classes, which put such a
+ * pair below chance.
  */
 function computeCohensKappa(
   scanner1: Map<string, ScannerResult>,
@@ -216,10 +315,13 @@ function computeCohensKappa(
     const r2 = scanner2.get(sample.id);
     if (!r1 || !r2) continue;
 
+    const flagged1 = r1.verdict === 'malicious';
+    const flagged2 = r2.verdict === 'malicious';
+
     total++;
-    if (r1.verdict === r2.verdict) agree++;
-    if (r1.verdict === 'malicious') s1Mal++;
-    if (r2.verdict === 'malicious') s2Mal++;
+    if (flagged1 === flagged2) agree++;
+    if (flagged1) s1Mal++;
+    if (flagged2) s2Mal++;
   }
 
   if (total === 0) return 0;
@@ -231,27 +333,6 @@ function computeCohensKappa(
 
   if (pe >= 1) return 1;
   return round((po - pe) / (1 - pe), 4);
-}
-
-/**
- * Determine benchmark tier from aggregate metrics.
- */
-export function determineTier(metrics: AggregateMetrics): BenchmarkTier {
-  const tiers: BenchmarkTier[] = ['platinum', 'gold', 'silver', 'listed'];
-
-  for (const tier of tiers) {
-    const thresholds = TIER_THRESHOLDS[tier];
-    if (
-      metrics.f1 >= thresholds.minF1 &&
-      metrics.fpr <= thresholds.maxFPR &&
-      metrics.categoryCoverage >= thresholds.minCategoryCoverage &&
-      (!thresholds.minKappa || metrics.kappaVsHMA >= thresholds.minKappa)
-    ) {
-      return tier;
-    }
-  }
-
-  return 'listed';
 }
 
 function round(n: number, decimals: number): number {

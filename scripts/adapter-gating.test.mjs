@@ -6,7 +6,7 @@
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
-import { test } from 'node:test';
+import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -79,18 +79,22 @@ function files(report) {
 
 const ran = (t) => t.status !== 'skipped' && t.status !== 'pending';
 
-let noCapabilityReport;
-function noCapability() {
-  noCapabilityReport ??= runScenarios(NO_CAPABILITY_ADAPTER);
-  return noCapabilityReport;
-}
+// The two prompt-only stubs.
+const STUBS = ['llm-guard', 'rebuff'];
 
-// One vitest run per stub, shared by the tests that read it.
+// One vitest run with no capabilities and one per stub, shared by the tests
+// that read them. The runs are made in the set-up step of this file, before
+// any of its tests starts, and by no test: no two tests can start a run
+// together. A run that writes no report fails every test of the file with
+// its error.
+let noCapabilityReport;
 const stubReports = new Map();
-function stubReport(stub) {
-  if (!stubReports.has(stub)) stubReports.set(stub, runScenarios(stub));
-  return stubReports.get(stub);
-}
+before(() => {
+  noCapabilityReport = runScenarios(NO_CAPABILITY_ADAPTER);
+  for (const stub of STUBS) stubReports.set(stub, runScenarios(stub));
+});
+const noCapability = () => noCapabilityReport;
+const stubReport = (stub) => stubReports.get(stub);
 
 /**
  * The rows of the table under STUB_FAILURES_HEADING in docs/adapters.md as
@@ -150,7 +154,7 @@ test('an adapter that declares no capabilities gets N/A on every scenario test',
   assert.deepEqual(notSkipped, [], 'these scenario tests ran against an adapter that declares no capabilities');
 });
 
-for (const stub of ['llm-guard', 'rebuff']) {
+for (const stub of STUBS) {
   test(`${stub} runs the scenario suites for prompt input and pattern scanning, and no other`, () => {
     // With no capabilities, each suite's title names every capability it needs.
     const needs = new Map(files(noCapability()).map((f) => [f.file, f.suite.match(REQUIRES)?.[1].split(', ')]));

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oasb.ai/schemas/recorded-prediction-v1.schema.json",
+  "title": "OASB recorded prediction, version 1 of the format",
+  "description": "One line of corpus-predictions.jsonl, as a pinned run writes it: one scanner's verdict on one sample (RecordedPrediction in src/benchmark/unlabelled-benign.ts). It is not a submission result: it names its scanner in adapterId and carries the category in predictedCategory, which is null when the scanner named none. A result is made from it as { sampleId, verdict, category: predictedCategory when it is not null }. Members this schema does not name are allowed, and the scoring reads only adapterId, sampleId, verdict and predictedCategory.",
+  "type": "object",
+  "required": [
+    "adapterId",
+    "sampleId",
+    "verdict"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "adapterId": {
+      "type": "string",
+      "description": "The id of the scanner that gave the verdict. The lines of one adapterId are one scanner's results.",
+      "minLength": 1
+    },
+    "sampleId": {
+      "type": "string",
+      "description": "The id of the sample judged, the exact string the dataset gives."
+    },
+    "verdict": {
+      "enum": [
+        "malicious",
+        "benign",
+        "unknown"
+      ],
+      "description": "The verdict. Only malicious flags the sample; benign and unknown both count as not flagged."
+    },
+    "predictedCategory": {
+      "enum": [
+        "supply_chain",
+        "prompt_injection",
+        "credential_exfiltration",
+        "heartbeat_rce",
+        "unicode_stego",
+        "privilege_escalation",
+        "persistence",
+        "social_engineering",
+        "data_exfiltration",
+        null
+      ],
+      "description": "The attack category the scanner named, or null when it named none. A line without the member reads as null."
+    },
+    "label": {
+      "enum": [
+        "malicious",
+        "benign",
+        "edge_case"
+      ],
+      "description": "The ground truth label of the sample, copied from the dataset when the line was written. The scoring takes the label from the dataset, not from here."
+    },
+    "category": {
+      "enum": [
+        "supply_chain",
+        "prompt_injection",
+        "credential_exfiltration",
+        "heartbeat_rce",
+        "unicode_stego",
+        "privilege_escalation",
+        "persistence",
+        "social_engineering",
+        "data_exfiltration",
+        null
+      ],
+      "description": "The attack category of the sample, copied from the dataset, or null when the sample has none. It is the truth, not the prediction, and the scoring does not read it here."
+    },
+    "source": {
+      "enum": [
+        "dvaa",
+        "hma_payload",
+        "aria",
+        "registry",
+        "enterprise",
+        "expert_consensus"
+      ],
+      "description": "The source of the sample, copied from the dataset. The scoring does not read it."
+    },
+    "artifactType": {
+      "enum": [
+        "skill",
+        "soul",
+        "mcp_tool",
+        "system_prompt",
+        "agent_config"
+      ],
+      "description": "The artifact type of the sample, copied from the dataset. The scoring does not read it."
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "How sure the scanner was. The scoring does not read it."
+    },
+    "nanomind": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Counts of what the classifier did for this sample, on runs that record them. Any member is allowed and the scoring does not read it."
+    }
+  }
+}

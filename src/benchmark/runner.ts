@@ -227,7 +227,7 @@ export async function runBenchmark(
   // Pass 1: run every adapter and collect submissions. We must freeze the HMA
   // baseline BEFORE scoring any adapter, otherwise scoring order decides the
   // Cohen's Kappa reference: a non-HMA adapter scored first would be compared
-  // to no baseline (kappa 0, failing the platinum gate for an unrelated reason).
+  // to no baseline (kappa 0). Kappa is a reported figure; no tier reads it.
   const submissions: ScannerSubmission[] = [];
   for (const adapter of adapters) {
     const results: ScannerResult[] = [];
@@ -292,13 +292,13 @@ export function formatComparisonTable(result: BenchmarkRunResult): string {
   lines.push(`Dataset: ${result.datasetVersion} (${result.sampleCount} samples)`);
   lines.push(`Date: ${result.runDate}`);
   lines.push('');
-  const header = `${'Scanner'.padEnd(33)}| ${'Tier'.padEnd(9)}| Recall | Categories`;
+  const header = `${'Scanner'.padEnd(33)}| ${'Tier'.padEnd(13)}| Recall | Categories`;
   lines.push(header);
   lines.push('-'.repeat(header.length));
 
   for (const row of [...result.comparisonTable].sort((a, b) => b.recall - a.recall)) {
     const recall = `${(row.recall * 100).toFixed(1)}%`.padStart(6);
-    lines.push(`${row.scanner.padEnd(33)}| ${row.tier.toUpperCase().padEnd(9)}| ${recall} | ${row.categories}/9`);
+    lines.push(`${row.scanner.padEnd(33)}| ${row.tier.toUpperCase().padEnd(13)}| ${recall} | ${row.categories}/9`);
   }
 
   lines.push('');

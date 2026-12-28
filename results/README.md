@@ -30,8 +30,8 @@ committed today, and this page does not describe them.
 |---|---|
 | `corpus-predictions.jsonl` | One line per corpus sample and adapter: sample id, label, category, source, artifact type, verdict, predicted category, and what scored it (`nanomind`). |
 | `dvaa-predictions.jsonl` | One line per DVAA scenario: detected or not, attack findings, the verdict for each vulnerable file, and what scored it (`nanomind`). |
-| `summary.json` | Detection over the malicious class, per adapter and per category, for the corpus and the DVAA scenarios, and what scored the samples (`nanomindUse`, v2 runs). It computes no F1, precision or false-positive rate; its `note` says why. |
-| `record.json` | The inputs of the run: the schema (`oasb-pinned-run/v1` or `v2`), the run id, start and finish times, the OASB commit and corpus sha256, the hackmyagent version, integrity and tarball sha256, the DVAA commit, the NanoMind manifest sha256 and file list, the other model sources checked, the Node.js version, and the names of the three output files. A v2 record also holds `nanomindUse`. |
+| `summary.json` | Detection over the malicious class, per adapter and per category, for the corpus and the DVAA scenarios, and what scored the samples (`nanomindUse`, v2 and v3 runs). It computes no F1, precision or false-positive rate; its `note` says why. |
+| `record.json` | The inputs of the run: the schema (`oasb-pinned-run/v1`, `v2` or `v3`), the run id, start and finish times, the OASB commit and corpus sha256, the hackmyagent version, integrity and tarball sha256, the DVAA commit, the NanoMind manifest sha256 and file list, the other model sources checked, the Node.js version, and the names of the three output files. A v2 or v3 record also holds `nanomindUse`. A v3 record gives each output file as `{ file, sha256, lines }` and holds `verdictDigest`, a sha256 of the corpus verdicts and one of the DVAA verdicts. |
 
 The columns of each file are described in
 [What a run writes](../docs/pinned-benchmark.md#what-a-run-writes).
@@ -52,14 +52,31 @@ How to prepare the inputs and the pin file is in
 The harness creates the folder only if it does not exist and opens each file
 for exclusive creation, so a run never writes over an earlier result.
 
+## How to check a run folder
+
+```bash
+npm run verify:run -- results/<dir>
+```
+
+It recomputes the sha256 and line count of each output file (v3 runs) and the
+two verdict digests (runs of any schema), prints them, and exits 1 when one
+differs from the record. A v1 or v2 record holds none of them, so for those
+runs it prints the digests and has nothing to compare them with. What the
+digests cover is in
+[What a run writes](../docs/pinned-benchmark.md#what-a-run-writes).
+
 ## What reads run folders
 
 - `src/benchmark/pinned/runs-of-record.test.ts` reads every folder under
   `results/` except those whose `record.json` has the external benchmark's
   schema. It checks that the folder holds exactly the four files, that the
   folder name is the start date and run id of the record, that the record names
-  its inputs, and that every count in `summary.json` is the one the two
-  predictions files give.
+  its inputs, that every count in `summary.json` is the one the two
+  predictions files give, that the files of a v3 run match the hashes and
+  digests in its record, and that runs with equal pins have equal verdict
+  digests.
+- `npm run verify:run` (`src/benchmark/pinned/verify.ts`) reads the one run
+  folder it is given.
 - `scripts/external-skill-benchmark.test.mjs` reads the folders under
   `results/` whose `record.json` has the external benchmark's schema.
 - `scripts/score-unlabelled-benign.ts` reads the `corpus-predictions.jsonl` of
@@ -73,8 +90,11 @@ other repositories read them is not recorded here.
 
 The harness never overwrites or edits a run folder after writing it, and
 `runs-of-record.test.ts` fails when a summary cannot be recomputed from its
-predictions. The code does not enforce that nobody edits a committed folder
-by hand beyond that check; git history of `results/` holds only the commits
+predictions, when a file of a v3 run does not match its record, or when two
+runs with equal pins differ in a verdict. The code does not enforce that nobody
+edits a committed folder by hand beyond those checks: the record is not signed,
+so an edit that also rewrites the hashes in `record.json` is seen only when
+another run with equal pins disagrees. Git history of `results/` holds only the commits
 that added the two folders below. A run is corrected by a new run, not by
 changing an old one.
 

@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   review:
-    name: Claude Code Review
+    name: Automated review
     runs-on: ubuntu-latest
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -116,13 +116,15 @@ jobs:
           # This job comments rather than submitting reviews, so the previous
           # pass is recovered from issue comments, not from the reviews list.
           # Restricted to the bot's own comments: an arbitrary commenter quoting
-          # "Claude Code Review" must not be able to feed text back as the
-          # model's own prior verdict. Paginated because an unpaginated call
-          # returns only the OLDEST 30 comments, so a busy PR would replay a
-          # superseded review as if it were the latest; jq runs standalone
-          # because gh rejects --slurp combined with --jq.
+          # the automated review's heading must not be able to feed text back as
+          # the model's own prior verdict. The heading was renamed, so the test
+          # names both: the earlier words, for comments posted before the
+          # rename, and the heading this job posts now. Paginated because an
+          # unpaginated call returns only the OLDEST 30 comments, so a busy PR
+          # would replay a superseded review as if it were the latest; jq runs
+          # standalone because gh rejects --slurp combined with --jq.
           gh api --paginate --slurp "repos/${{ github.repository }}/issues/$PR_NUMBER/comments?per_page=100" 2>/dev/null \
-            | jq -r '[.[][] | select(.user.login == "github-actions[bot]") | select(.body | test("Claude Code Review")) | .body] | last // ""' \
+            | jq -r '[.[][] | select(.user.login == "github-actions[bot]") | select(.body | test("Claude Code Review|## Automated review")) | .body] | last // ""' \
             | head -c 4000 > /tmp/previous_review.txt || echo "" > /tmp/previous_review.txt
 
       - name: Build review prompt
@@ -190,7 +192,7 @@ jobs:
             cat /tmp/previous_review.txt >> /tmp/user_msg.txt
           fi
 
-      - name: Run Claude review
+      - name: Run automated review
         id: review
         # The model call is shared across the org. It held three defects at once —
         # an anthropic-version the API rejected, an extraction that read only the
@@ -260,7 +262,7 @@ jobs:
           esac
 
           {
-            echo "## Claude Code Review"
+            echo "## Automated review"
             echo ""
             echo "**VERDICT: $VERDICT**"
             echo ""

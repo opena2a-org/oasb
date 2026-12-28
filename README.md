@@ -94,7 +94,9 @@ const adapter = createAdapter();
 console.log(getCapabilityMatrix());
 
 // Scoring engine: score a scanner's verdicts against labeled samples.
-// F1, precision, FPR and tier on the bundled corpus read only its unlabelled benign set: docs/pinned-benchmark.md
+// A tier reads labelled samples only: F1, false-positive rate, category coverage and the number of
+// labelled benign samples. No tier reads agreement with a scanner. On the bundled corpus the tier is
+// scored on the unlabelled benign set, the benign samples no scanner labelled: docs/pinned-benchmark.md
 const sample = (id: string): benchmark.BenchmarkSample => ({
   id, label: 'malicious', category: 'prompt_injection', source: 'dvaa',
   version: 'example', artifactType: 'skill', content: 'skill text',
@@ -112,7 +114,7 @@ const entry = benchmark.scoreSubmission(
 );
 console.log(entry.metrics.recall); // 0.5: one of the two malicious samples flagged
 const metrics: benchmark.AggregateMetrics = entry.metrics;
-console.log(benchmark.determineTier(metrics)); // 'listed': one category of the 5 silver needs
+console.log(benchmark.determineTier(metrics)); // 'listed': no labelled benign sample (entry.tiersNotAwardable says so), and one category of the 5 silver needs
 ```
 
 The [test harness](docs/test-harness.md) page lists what the package exports. To score a scanner on the bundled corpus, use the example in [Score a submission on the corpus](docs/pinned-benchmark.md#score-a-submission-on-the-corpus).
@@ -156,6 +158,7 @@ Each scenario that simulates an adversary maps to a [MITRE ATLAS](https://atlas.
 - [MITRE ATLAS](docs/mitre-atlas-mapping.md) and [OWASP Agentic](docs/owasp-agentic-mapping.md) mappings, and the [known detection gaps](docs/known-gaps.md) of the reference adapter.
 - [Updates](docs/updates.md), [CHANGELOG.md](CHANGELOG.md), [STATUS.md](STATUS.md) and a [recording of a run](https://github.com/opena2a-org/oasb/blob/main/docs/oasb-demo.gif).
 - [Contributing](CONTRIBUTING.md): co-authors, a second implementation, new attack scenarios and adopters, before OASB goes to an external standards body.
+- [Adopters](ADOPTERS.md): projects that use the benchmark, what a listing means and how to ask for one.
 
 ## License
 

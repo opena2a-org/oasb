@@ -10,7 +10,8 @@ is:
   would require; it is not a measurement of this repository.
 
 The [README](../README.md) has the first run. The counts and versions are
-stated on the pages themselves, not here.
+stated on the pages themselves, not here. [ADOPTERS.md](../ADOPTERS.md) lists
+projects that use the benchmark and says what a listing means.
 
 ## Pages
 

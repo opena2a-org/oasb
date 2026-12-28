@@ -187,6 +187,13 @@ README's test counts do not include them.
   vitest. Another runs the check on the README in the package `npm pack`
   writes, so each relative link the check reads there must resolve to a
   file in the package.
+- `scripts/check-in-thread.test.mjs`: the helper that runs a check in a
+  thread of the test's own process (`scripts/check-in-thread.mjs`), as the
+  tests of the README check do. A check gives back its exit status and what
+  it wrote. A planted check that throws while it loads, one whose thread
+  cannot start, one that ends without a result and one that runs out of
+  memory each fail their caller in under 5 seconds with the error, and not
+  after the two minutes a check that keeps running is waited for.
 - `scripts/check-test-counts.test.mjs`: the drift guard
   (`scripts/check-test-counts.mjs`, step 3). It also fails when the smoke
   script would run the guard outside its clone, or when a `*.test.ts` file
@@ -424,29 +431,41 @@ README's test counts do not include them.
   the controls it lists; when an argument the command does not take does
   not exit 1 with the usage; when a scenario file has the ID `checklist`;
   or when the README does not link the page and name the command.
-- `scripts/check-vendor.test.mjs`: the vendored catalogue check
+- `scripts/check-vendor.test.mjs`: the vendored id check
   (`scripts/check-vendor.mjs`, also `npm run check:vendor`). The check packs
   the hackmyagent release that `VENDOR.json` pins by exact version and
-  tarball integrity, with `npm pack hackmyagent@<version>`, and compares
-  `bin/oasb-1-checklist.json` byte for byte with the projection of the
-  OASB-1 catalogue in it, with the questions of `docs/oasb-1-checklist.md`.
+  tarball integrity, with `npm pack hackmyagent@<version>`, and holds
+  `src/benchmark/hma-ids.json` to the ids the release gives its checks,
+  families and attack payloads, the payloads with the prefix `ATK-`.
   Two of these tests reach the npm registry: one runs the check as
   `npm test` runs it, and the first of those that run it with `--tarball`
-  packs the release for them. Fails when the check passes a copy of
-  `bin/oasb-1-checklist.json` with one character changed: in a
-  requirement, a step, a check, a question, the source, the version of the
-  standard, the specification, a level name or a verification; a backslash
-  added that leaves the same text; a space added to the indentation; or a
-  comma or the final line feed removed. Also fails when the check passes a
-  question changed on the page; when it reads a tarball whose integrity or
-  version is not the pinned one; when it reads a `VENDOR.json` that pins a
-  range, a tag, a git reference or a version that holds a commit ID; when
-  `--write` does not write the projection; when it passes a control the
-  page asks no question of or two, or a page that names another release of
-  hackmyagent or none; when a step is not made from an audit step as the
-  check describes; when the check runs any of the catalogue module, or
-  takes a value of it that is not a literal; or when an argument the check
-  does not take does not exit 1 with the usage.
+  packs the release for them. Fails when the check passes a copy of that
+  file with an id changed, removed or added, or a payload written without
+  the prefix; when `--write` does not write it; when the check, with or
+  without `--write`, reads or changes `bin/oasb-1-checklist.json`, the
+  benchmark's list of the OASB-1 controls; when it reads a tarball whose
+  integrity or version is not the pinned one; when it reads a `VENDOR.json`
+  that pins a range, a tag, a git reference or a version that holds a commit
+  ID; when a step is not made from an audit step as the check describes;
+  when the check runs any of the catalogue module, the taxonomy module or a
+  payload module, or takes a value that is not a literal; or when an
+  argument the check does not take does not exit 1 with the usage.
+- `scripts/control-list.test.mjs`: the benchmark's list of the OASB-1
+  controls, `bin/oasb-1-checklist.json`, and the drift report
+  (`scripts/control-drift.mjs`, also `npm run check:drift`). Fails when a
+  code file under `src/` reads a list of controls from the package of a
+  scanner the benchmark grades, or when such a line planted in a text is
+  not found; when `bin/checklist.mjs` reads the list from anywhere but the
+  file beside it; when two controls of the file have one id, a control is
+  at a level other than L1, L2 and L3, or a control lacks a text, its steps
+  or its list of checks. One of these tests reaches the npm registry: it
+  packs the hackmyagent release that `VENDOR.json` pins. Also fails when
+  the report does not print a difference planted in a copy of the list as
+  drift of that release, exits other than 0 on it or changes the copy; when
+  it counts a changed question as drift; when it exits 0 on a tarball that
+  is not the pinned release or on an argument it does not take; or when an
+  npm script other than `check:drift`, or a file under `src/`, names the
+  report.
 - `scripts/external-skill-benchmark.test.mjs`: the external skill-scanner
   benchmark runner (`scripts/run-external-skill-benchmark.ts`), run on a
   synthetic corpus and fixture scanners written into a temporary directory.
@@ -529,8 +548,9 @@ README's test counts do not include them.
   its run check passes. Where the Node in use has no zstd, the reader must
   refuse a zstd page with the Node version it needs.
 - `scripts/is-main.test.mjs`: `isMain` (`scripts/is-main.mjs`), which tells
-  a script whether node was started with it, and the six scripts that ask
-  it: `scripts/check-vendor.mjs`, `scripts/check-test-counts.mjs`,
+  a script whether node was started with it, and the seven scripts that ask
+  it: `scripts/check-vendor.mjs`, `scripts/control-drift.mjs`,
+  `scripts/check-test-counts.mjs`,
   `scripts/check-maturity-page.mjs`, `scripts/check-owasp-mapping.mjs`,
   `scripts/check-documented-commands.mjs` and `scripts/bait-edition.mjs`.
   It starts each with an argument it does not take: by its own path,
@@ -543,15 +563,29 @@ README's test counts do not include them.
   JavaScript or TypeScript file in `scripts/` or `bin/`, other than a test
   file and `scripts/is-main.mjs`, names `process.argv[1]`; or when the
   files there that import `isMain` are not those six.
-- `scripts/workflow-action-pins.test.mjs`: the actions
-  `.github/workflows/security.yml` uses. Fails when a `uses:` line outside a
-  comment is not `<owner>/<repo>@<40-digit commit SHA> # v<version>`, so
-  when an action is used at a tag such as `@v4`, at a branch such as
-  `@master`, at a short SHA or at no ref, or when its version comment is
-  missing. Its last test makes each of those changes to a copy of the
-  workflow and fails when the first test passes on the copy. It does not
-  check that a SHA is the commit of the release its comment names: that
-  needs the action's repository, and the test runs offline.
+- `scripts/workflow-action-pins.test.mjs`: the actions that
+  `security.yml`, `ci.yml` and `release.yml` in `.github/workflows/` use.
+  Fails when a `uses:` line outside a comment is not
+  `<owner>/<repo>@<40-digit commit SHA> # v<version>`, so when an action is
+  used at a tag such as `@v4`, at a branch such as `@master`, at a short SHA
+  or at no ref, or when its version comment is missing. Its last test makes
+  each of those changes to each `uses:` line in turn, in a copy of the
+  workflow, and fails when the test of that workflow passes on the copy. It
+  does not read the other workflows, and it does not check that a SHA is the
+  commit of the release its comment names: that needs the action's
+  repository, and the test runs offline.
+- `scripts/ci-workflow.test.mjs`: the checkout and the required job of
+  `.github/workflows/ci.yml`. Fails when the `test` job does not have
+  exactly one `actions/checkout` step, when that step does not set
+  `fetch-depth: 0`, or when any other step sets `fetch-depth`: in a shallow
+  checkout, `src/benchmark/pinned/runs-of-record.test.ts` does not check
+  that the commit of each run of record is an ancestor of HEAD. Also fails
+  when no job, or more than one, is named "Build & Test", or when that job
+  does not need `test`, does not have `if: always()`, or does not fail for
+  each result of `test` other than success. It runs the script of that job
+  with bash for each result. Its last test undoes each of those in a copy
+  of the workflow and fails when the test of it passes on the copy. It does
+  not check which legs the matrix has or what they run.
 - `scripts/unlabelled-benign.test.mjs`: the unlabelled benign set
   (`src/benchmark/unlabelled-benign.ts`), the 270 categorized malicious
   fixtures and the 177 benign samples no scanner labeled, and the scores
@@ -566,6 +600,54 @@ README's test counts do not include them.
   reads, when `runBenchmark` scans or counts a malicious sample without an
   attack category, or when the corpus example in `docs/pinned-benchmark.md`
   does not print `192/270` and the published recall.
+- `scripts/reference-fixtures.test.mjs`: the JSON Schemas in `schemas/` and
+  the scoring fixtures in `reference/fixtures/`. Fails when a schema is not
+  draft 2020-12 with an `$id` and a version in its file name, when a property
+  has no description, when an object does not say whether other members are
+  allowed, or when a closed list differs from the list
+  `src/benchmark/types.ts` exports; when a sample of `corpus/v1.json` or
+  `corpus/v2.json`, or a line of `corpus-predictions.jsonl` in a run folder
+  under `results/`, does not validate; when a fixture has a member the test
+  does not know, an input or expected result that does not validate, or an
+  expected result that `scoreSubmission` or `scoreUnlabelledBenign` does not
+  return exactly; or when `ajv` is not a devDependency at an exact version,
+  or `package.json` lists `schemas` or `reference` in `files`. It plants
+  four faults (a list with one value more, a label outside the list, an
+  expected F1 off by 0.0001, an expected tier one step off) and fails when
+  one goes unreported; it fails when no fixture is platinum under a kappa of
+  0.85 or when none shows a tier refused as not awardable for want of
+  labelled benign samples, and it fails when the rounding fixture passes on a
+  copy of the engine that rounds a half to even. For each of platinum, gold
+  and silver and each of their four gates (F1, false-positive rate, category
+  coverage, number of labelled benign samples) it fails when no fixture has
+  the tier below because of that gate and nothing else, or when such a
+  fixture still passes with that gate loosened as far as the fixture's own
+  figure; it fails when a fixture whose description says a tier fails on one
+  gate alone, or whose file name names one gate, fails that tier on another
+  gate as well, and when a fixture held down by its labelled benign samples
+  only does not say "not awardable". It does not run a scanner.
+- `scripts/adopters.test.mjs`: `ADOPTERS.md`, the list of projects that use
+  the benchmark. Fails when the page is absent; when it does not say what a
+  listing is, or that a listing is not an endorsement, a certification or a
+  confirmation of a figure; when an entry, or the form the page gives, lacks
+  the name, link, license, use or date added; when a list with no entry does
+  not read "No entries yet."; when `README.md` or `docs/README.md` does not
+  link to the page exactly once; or when `CONTRIBUTING.md` does not link to
+  it. It does not open the link of an entry or judge what an entry says.
+- `scripts/benchmark-references.test.mjs`: the references of the skills
+  controls (`mapsTo` in `src/benchmark/controls.ts`) and the category of
+  each DVAA scenario (`SCENARIO_CATEGORY_MAP` in
+  `src/benchmark/dvaa-suite.ts`). Fails when a `mapsTo` entry is not
+  `{ kind, ref }` with the kind `hma-check`, `hma-family`, `hma-payload` or
+  `note`; when a ref of one of the first three kinds is not among the
+  checks, families or payloads of `src/benchmark/hma-ids.json`, the ids of
+  the hackmyagent release `VENDOR.json` pins; when a note is one of those
+  ids; when a control id changes; or when a scenario that a line of
+  `dvaa-predictions.jsonl` in a run folder under `results/` names has no
+  attack category in the map. It runs both checks on the lists as they
+  were, and fails unless they report the five references that named no id
+  and the 16 scenarios that had no category. It reads the run folders and
+  does not change them, and it does not run a scanner.
 
 ## The README checks on every pull request
 

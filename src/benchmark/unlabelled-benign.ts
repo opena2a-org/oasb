@@ -15,15 +15,11 @@
  * nothing is rescanned. Edge cases are left out, as everywhere else.
  */
 
-import { eligibleSamples } from './eligibility.js';
+import { eligibleSamples, hasScannerVerdict } from './eligibility.js';
 import { scoreSubmission } from './scoring.js';
 import type { BenchmarkSample, BenchmarkTier, ScannerResult } from './types.js';
 
-/** Whether a scanner's verdict labeled this sample (the registry export records it as `metadata.scanVerdict`). */
-export function hasScannerVerdict(sample: BenchmarkSample): boolean {
-  const verdict = sample.metadata?.scanVerdict;
-  return verdict !== undefined && verdict !== null;
-}
+export { hasScannerVerdict };
 
 /** The categorized malicious samples and the benign samples no scanner labeled. */
 export function unlabelledBenignSet(samples: BenchmarkSample[]): BenchmarkSample[] {
@@ -61,7 +57,8 @@ export interface RecordedPrediction {
 /**
  * Score each scanner on the unlabelled benign set. `baselineId` names the
  * HackMyAgent reference scanner, against which the others' Cohen's kappa is
- * computed (the platinum tier gate); its own kappa is 1. Scanners are
+ * computed; its own kappa is 1. Kappa is reported and decides no tier: the
+ * tier reads the labelled samples of the set only (tier.ts). Scanners are
  * returned in the order they first appear in `predictions`.
  */
 export function scoreUnlabelledBenign(

@@ -2,11 +2,13 @@
  * Command line for the pinned benchmark harness (scripts/run-pinned-benchmark.ts).
  *
  * Exit codes:
- *   0  the run wrote a new results directory (or --observe found no problem)
- *   1  unexpected failure
+ *   0  the run wrote a new results directory (or --observe found no problem,
+ *      or --verify found no mismatch)
+ *   1  unexpected failure, or --verify found a mismatch
  *   2  refused: an input is unpinned, does not match its pin or is dirty, the
  *      scanner's classifier cannot be traced, or the results directory exists;
- *      nothing was overwritten
+ *      nothing was overwritten. With --verify: the directory holds no
+ *      pinned-run record
  *   3  an input changed during the run, a daemon answered during the scan, or
  *      the classifier's model session is not the one it loaded; no results
  *      were written
@@ -30,12 +32,14 @@ import {
   type OtherModelSources,
 } from './inputs.js';
 import { PinError, type HackmyagentPin } from './pins.js';
+import { NotAPinnedRunError, RECORD_SCHEMA, verifyRunDirectory } from './verify.js';
 
 export const USAGE = `OASB pinned benchmark harness
 
 Usage:
   npx tsx scripts/run-pinned-benchmark.ts --pins <file> --hma <dir> --dvaa <dir>
   npx tsx scripts/run-pinned-benchmark.ts --observe --hma <dir> --dvaa <dir>
+  npm run verify:run -- results/<dir>
 
 Options:
   --pins <file>   Pin file naming the hackmyagent version and tarball integrity,
@@ -45,6 +49,10 @@ Options:
                   npm install ./hackmyagent-<version>.tgz
   --dvaa <dir>    damn-vulnerable-ai-agent checkout at the pinned commit
   --observe       Print the pin values of the given inputs and stop; scans nothing
+  --verify <dir>  Recompute the file hashes (v3 records) and the verdict digests
+                  (any record) of a written run, print them and stop; this is
+                  what npm run verify:run runs. Exits 1 on a mismatch with the
+                  record. Scans and writes nothing
   --help          Show this help
 
 The NanoMind model directory is ~/.nanomind/models. The scanner looks in
@@ -75,7 +83,7 @@ is refused while the checkout has uncommitted or untracked files. Results are
 written to results/<date>-<runid>/ and never overwrite an existing file. See
 docs/pinned-benchmark.md.
 
-Exit codes: 0 done, 1 unexpected failure, 2 refused (unpinned, mismatched or
+Exit codes: 0 done, 1 unexpected failure or a --verify mismatch, 2 refused (unpinned, mismatched or
 dirty input, a classifier the harness cannot trace, or results exist), 3 an
 input changed during the run (including a daemon that answered, or a model
 session that is not the one it loaded).
@@ -172,6 +180,33 @@ async function observe(
   return problems.length > 0 ? 2 : 0;
 }
 
+/** Recompute what the record of a written run says of its files, and print it. */
+function verify(dir: string, io: CliIo): number {
+  let result: ReturnType<typeof verifyRunDirectory>;
+  try {
+    result = verifyRunDirectory(resolve(dir));
+  } catch (err) {
+    if (!(err instanceof NotAPinnedRunError)) throw err;
+    io.err(`refused: ${err.message}`);
+    return 2;
+  }
+  const { schema, runId, outputs, digest, mismatches } = result;
+  io.out(`run ${runId}, record ${schema}`);
+  for (const { file, sha256, lines } of outputs) io.out(`${file}: sha256 ${sha256}, ${lines} lines`);
+  if (digest) {
+    io.out(`corpus verdict digest: ${digest.corpus}`);
+    io.out(`dvaa verdict digest: ${digest.dvaa}`);
+  }
+  for (const m of mismatches) io.err(`mismatch: ${m}`);
+  if (mismatches.length > 0) return 1;
+  io.out(
+    schema === RECORD_SCHEMA
+      ? 'The file hashes and verdict digests match the record.'
+      : 'This record holds no file hash and no verdict digest, so there was nothing to compare them with.',
+  );
+  return 0;
+}
+
 export async function runCli(
   argv: string[],
   io: CliIo = defaultIo,
@@ -183,6 +218,15 @@ export async function runCli(
   if (args.includes('--help') || args.includes('-h')) {
     io.out(USAGE);
     return 0;
+  }
+
+  if (args.some(a => a === '--verify' || a.startsWith('--verify='))) {
+    const dir = option(args, '--verify');
+    if (!dir || args.length !== (args[0] === '--verify' ? 2 : 1)) {
+      io.err('refused: --verify takes one run directory and no other option: npm run verify:run -- results/<dir>');
+      return 2;
+    }
+    return verify(dir, io);
   }
 
   const hmaDir = option(args, '--hma');

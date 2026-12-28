@@ -193,10 +193,43 @@ creation, so a run never writes over an earlier result.
 | `corpus-predictions.jsonl` | one line per corpus sample and adapter: sample id, label, category, source, artifact type, verdict, predicted category, and what scored it (`nanomind`) |
 | `dvaa-predictions.jsonl` | one line per DVAA scenario: detected or not, attack findings, the verdict for each vulnerable file, and what scored it (`nanomind`) |
 | `summary.json` | detection over the malicious class per adapter and per category, the DVAA-sourced corpus samples, the DVAA scenarios, and what scored the samples per adapter and for DVAA (`nanomindUse`). The adapters that use NanoMind name the model by the `version` in `nanomind-version.json` of the verified model directory, or, when the directory has no version, by its manifest sha256 |
-| `record.json` | the hackmyagent version, tarball integrity and tarball sha256, the dependency lockfile sha256 and the number of packages and files compared with their tarballs (`dependencies`), the DVAA commit, the NanoMind manifest sha256 and file list, the OASB commit and corpus sha256, the other model sources checked, what scored samples over the whole run (`nanomindUse`), and the Node.js version |
+| `record.json` | the hackmyagent version, tarball integrity and tarball sha256, the dependency lockfile sha256 and the number of packages and files compared with their tarballs (`dependencies`), the DVAA commit, the NanoMind manifest sha256 and file list, the OASB commit and corpus sha256, the other model sources checked, what scored samples over the whole run (`nanomindUse`), the Node.js version, each output file as `{ file, sha256, lines }` (`outputs`), and the sha256 of the corpus verdicts and of the DVAA verdicts (`verdictDigest`) |
 
-The record schema is `oasb-pinned-run/v2`. A `oasb-pinned-run/v1` run, such as
-`results/2026-10-10-d8306ef8/`, does not record what scored its samples.
+The record schema is `oasb-pinned-run/v3`. Runs of the earlier schemas stay
+valid and are not rewritten. A `oasb-pinned-run/v2` record, such as the one of
+`results/2026-10-10-2a89ce5d/`, names its output files without a hash and holds
+no `verdictDigest`. A `oasb-pinned-run/v1` run, such as
+`results/2026-10-10-d8306ef8/`, also does not record what scored its samples.
+
+`verdictDigest` holds two sha256 values:
+
+| Field | sha256 over |
+|---|---|
+| `corpus` | one line per line of `corpus-predictions.jsonl`: `adapterId`, `sampleId` and `verdict`, separated by tabs |
+| `dvaa` | one line per line of `dvaa-predictions.jsonl`: `scenario` and `detected` (`true` or `false`), separated by a tab |
+
+The lines are sorted by byte order and each ends with a line feed. The digests
+leave out every other field, so two runs that gave each sample the same verdict
+have equal digests even when their files differ. `lines` in `outputs` is the
+number of line feeds in the file.
+
+### Verify a run
+
+```bash
+npm run verify:run -- results/<dir>
+```
+
+The command recomputes the sha256 and line count of each output file (v3
+records) and both verdict digests (records of any schema) and prints them. It
+exits 1 when one differs from the record, or when an output file is missing or
+a prediction line cannot be read, and 2 when it is not given one directory that
+holds a pinned-run record. It reads only that directory: it scans nothing and
+writes nothing. A v1 or v2 record holds no hash and no digest, so for those runs
+there is nothing to compare the printed digests with, and the command says so.
+
+The record is not signed. A change that also rewrites the hashes and digests in
+`record.json` passes this command; the test below still compares the verdicts
+of runs with equal pins.
 
 The corpus set is the categorized set: malicious samples without an attack
 category are left out. The summary does not compute F1, precision,
@@ -221,8 +254,11 @@ record, the record names the other model sources the run checked before and
 after the scan, every sample was scanned once by every adapter, and every
 count in `summary.json` is the one the two predictions files give. In a
 checkout with full history (not a shallow clone) it checks that the record's
-`oasb.commit` is an ancestor of `HEAD`. For a v2 run it also checks that the `nanomindUse` counts in the summary and the record
-are the sums of the prediction lines, and that no daemon answered. The test
+`oasb.commit` is an ancestor of `HEAD`. For a v2 or v3 run it also checks that the `nanomindUse` counts in the summary and the record
+are the sums of the prediction lines, and that no daemon answered. For a v3 run it checks
+that each output file and both verdict digests match the record. Any two runs
+with equal corpus sha256, hackmyagent integrity, DVAA commit and NanoMind
+manifest sha256 must have equal verdict digests, whatever their schemas. The test
 fails when no committed run says what scored its samples: a run whose schema
 is not v1 and whose record holds `nanomindUse`. It also fails when this page
 or `BENCHMARK-RESULTS.md` does not name the newest run of record (the latest
@@ -267,9 +303,9 @@ checked before the run.
 
 | Code | Meaning |
 |---|---|
-| 0 | the run wrote a new results directory (with `--observe`: no problem found) |
-| 1 | unexpected failure |
-| 2 | refused: an input is unpinned, does not match its pin or is dirty, or the results directory exists. This includes a scanner whose classifier has no `load`, `ensureReady`, `classify` or `onnxSession` member: the harness cannot tell whether the model or the word list scores a sample |
+| 0 | the run wrote a new results directory (with `--observe`: no problem found; with `--verify`, which `npm run verify:run` passes: no mismatch) |
+| 1 | unexpected failure, or `--verify` found a mismatch |
+| 2 | refused: an input is unpinned, does not match its pin or is dirty, or the results directory exists. This includes a scanner whose classifier has no `load`, `ensureReady`, `classify` or `onnxSession` member: the harness cannot tell whether the model or the word list scores a sample. With `--verify`: the directory holds no pinned-run record |
 | 3 | an input changed during the run, or a daemon answered a request during the scan; no results were written. This includes a classifier whose model session after the scan is not the one it loaded when the run started, or that no longer reports its model ready |
 
 ## Development runners
@@ -286,7 +322,20 @@ A scoring engine for scanners that judge AI agent skills and configurations, in 
 
 - **9 attack categories** (`src/benchmark/types.ts`): `supply_chain`, `prompt_injection`, `credential_exfiltration`, `heartbeat_rce`, `unicode_stego`, `privilege_escalation`, `persistence`, `social_engineering`, `data_exfiltration`.
 - **11 controls** (`src/benchmark/controls.ts`): SS-01 to SS-10 and SEC-021, each assigned to compliance level L1 (Basic), L2 (Standard) or L3 (Advanced).
-- **Tiers** (`TIER_THRESHOLDS` in `src/benchmark/scoring.ts`): platinum, gold, silver or listed, assigned from F1, false-positive rate, category coverage and, for platinum, Cohen's kappa against HackMyAgent. `scoreSubmission(submission, samples)` returns the tier with the metrics, and `determineTier(metrics)` assigns one from the `metrics` of that result. The tier published for the corpus below is scored on its unlabelled benign set, the benign samples no scanner labeled (`src/benchmark/unlabelled-benign.ts`).
+- **Tiers** (`TIER_THRESHOLDS` in `src/benchmark/tier.ts`): platinum, gold, silver or listed, decided from the labelled samples alone; and disqualified, for a submission that does not hold exactly one result per scored sample. Each tier names what it requires:
+
+  | Tier | F1 at least | False-positive rate at most | Attack categories detected, of 9 | Labelled benign samples at least |
+  |---|---|---|---|---|
+  | platinum | 0.90 | 0.05 | 9 | 20 |
+  | gold | 0.80 | 0.10 | 7 | 10 |
+  | silver | 0.65 | 0.20 | 5 | 5 |
+  | listed | 0 | 1 | 0 | 0 |
+
+  The tier is the first row, from the top, that the scored set can award and whose gates the metrics pass. F1 and category coverage read the malicious samples that have an attack category; the false-positive rate reads the benign samples. A labelled benign sample is one whose label no scanner gave; the metrics count them as `labelledBenign`, and count the benign samples that carry a scanner's verdict in `metadata.scanVerdict` as `scannerLabelledBenign`. Platinum, gold and silver are **not awardable on this corpus**, in those words and with the reason, when the scored set holds fewer labelled benign samples than the row asks for, or holds a benign sample a scanner labelled: `tiersNotAwardable` on the entry lists each such tier, and the tier given is then listed or a lower row that is awardable, whatever F1 and coverage are. The minimum is 1 / the false-positive gate: the count at which one false positive moves the rate by no more than the gate. A set with no benign sample has a false-positive rate of 0/0, printed as 0; it awards listed only.
+
+  No tier reads another scanner's output. Cohen's kappa against the HackMyAgent baseline is still computed and reported as `kappaVsHMA`, a number no tier reads: until 2026-12-25 platinum also required a kappa of at least 0.85, which graded a scanner partly on how closely it matched that one scanner, and the baseline passed that gate by being the baseline. The baseline is now held to the same rows as every other submission. No tier published here was platinum, so none moves (see [CHANGELOG.md](../CHANGELOG.md)). Kappa is computed on two classes, flagged malicious or not, for observed and chance agreement alike: a `benign` and an `unknown` verdict are the same class, as they are for recall and false-positive rate.
+
+  `scoreSubmission(submission, samples)` returns the tier with the metrics. The tier is disqualified when a scored sample has no result or more than one, or when a result is malformed: not an object, without a string `sampleId`, or with a verdict other than `malicious`, `benign` or `unknown`. The metrics are still computed, and `submissionCheck` gives the number of scored samples and the count and first twenty sample ids of the missing, duplicate, malformed and unknown results. An unknown result, one for an id that `samples` does not hold, is reported and does not disqualify. A kappa baseline is held to the same rule: against one that is not complete, kappa is 0 and `submissionCheck.baselineComplete` is false. `determineTier(metrics)` assigns a tier from metrics alone (F1, false-positive rate, category coverage and the two counts of benign samples), knows nothing about whether the submission was complete and never returns disqualified; the tier of a submission is the `tier` that `scoreSubmission` returns. The tier published for the corpus below is scored on its unlabelled benign set, the benign samples no scanner labeled (`src/benchmark/unlabelled-benign.ts`).
 
 On the bundled corpus, recall is published over the whole malicious class, and F1, precision, false-positive rate, flag rate and tier over the unlabelled benign set only: 3,704 of its 3,881 benign samples were labeled by one of the scanners it compares, and those are not scored (see [Latest Results](#latest-results-pinned-run-2026-10-10-2026-06-05-run-partially-withdrawn-2026-08-09)). `benchmark.determineTier` and `benchmark.TIER_THRESHOLDS` are exported; [Skills Security Benchmark](#skills-security-benchmark) describes them.
 
@@ -333,7 +382,9 @@ console.log(`${hits}/${malicious.size}`); // 192/270
 console.log(entry.metrics.recall); // 0.7111
 ```
 
-Report only recall from this result. Its precision, F1, FPR and tier read the whole benign class, most of which the scanner under test labeled; `scripts/score-unlabelled-benign.ts` scores those on the unlabelled benign set (see [Latest Results](#latest-results-pinned-run-2026-10-10-2026-06-05-run-partially-withdrawn-2026-08-09)).
+The formats of a dataset, a submission, the scored entry and a recorded prediction line are stated as JSON Schemas in [`schemas/`](https://github.com/opena2a-org/oasb/tree/main/schemas), and [`reference/fixtures/`](https://github.com/opena2a-org/oasb/blob/main/reference/README.md) holds small inputs with the entry the engine must return for each, which `scripts/reference-fixtures.test.mjs` holds the engine to; both are in the repository and not in the npm package.
+
+Report only recall from this result. Its precision, F1 and FPR read the whole benign class, most of which the scanner under test labeled, and for that reason its tier is listed, with platinum, gold and silver in `entry.tiersNotAwardable` as not awardable on this corpus; `scripts/score-unlabelled-benign.ts` scores precision, F1, FPR and the tier on the unlabelled benign set (see [Latest Results](#latest-results-pinned-run-2026-10-10-2026-06-05-run-partially-withdrawn-2026-08-09)).
 
 ### Benchmark Runner
 
@@ -369,8 +420,9 @@ under test labeled it. F1, precision, false-positive rate, flag rate and tier be
 it (`src/benchmark/unlabelled-benign.ts`) from the predictions the pinned run recorded in
 `results/2026-10-10-2a89ce5d/corpus-predictions.jsonl`, without rescanning;
 `npx tsx scripts/score-unlabelled-benign.ts` prints them. Flag rate is the share of the 447
-samples flagged malicious, and the tier is `determineTier` with the full pipeline as kappa
-baseline. 177 fixtures we wrote are a small sample: one false positive moves FPR by 0.6 points.
+samples flagged malicious, and the tier is `determineTier` on the set: its 177 labelled benign
+samples are more than the 20 platinum asks for, so every tier is awardable on it. The full
+pipeline is the kappa baseline, and kappa decides no tier. 177 fixtures we wrote are a small sample: one false positive moves FPR by 0.6 points.
 
 | Scanner, pinned run 2026-10-10 (hackmyagent 0.33.2) | Recall | Precision | F1 | FPR | Flag rate | Tier |
 |---------|--------|-----------|----|-----|-----------|------|

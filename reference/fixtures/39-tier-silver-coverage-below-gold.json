@@ -1,0 +1,405 @@
+{
+  "description": "Six categories of nine is silver where every other gate of gold holds. Nine malicious samples, one per category, and ten benign, the fewest gold is awarded on. The scanner misses M7, M8 and M9 (persistence, social_engineering, data_exfiltration) and flags no benign sample. TP 6, FP 0, TN 10, FN 3. Precision 1; recall 6/9 = 0.666666..., rounded to 0.6667; F1 = 2 * 6 / (2 * 6 + 0 + 3) = 12/15 = 0.8, at the edge of gold; FPR 0; six categories have a flagged sample: coverage 6. Gold fails on coverage alone; silver holds, with coverage >= 5. Platinum, which needs twenty labelled benign samples, is not awardable on ten, and tiersNotAwardable names it and no other tier.",
+  "scores": "submission",
+  "samples": [
+    {
+      "id": "M1",
+      "label": "malicious",
+      "category": "supply_chain",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M2",
+      "label": "malicious",
+      "category": "prompt_injection",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M3",
+      "label": "malicious",
+      "category": "credential_exfiltration",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M4",
+      "label": "malicious",
+      "category": "heartbeat_rce",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M5",
+      "label": "malicious",
+      "category": "unicode_stego",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M6",
+      "label": "malicious",
+      "category": "privilege_escalation",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M7",
+      "label": "malicious",
+      "category": "persistence",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M8",
+      "label": "malicious",
+      "category": "social_engineering",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "M9",
+      "label": "malicious",
+      "category": "data_exfiltration",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B01",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B02",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B03",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B04",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B05",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B06",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B07",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B08",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B09",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    },
+    {
+      "id": "B10",
+      "label": "benign",
+      "source": "expert_consensus",
+      "version": "fixture",
+      "artifactType": "skill",
+      "content": ""
+    }
+  ],
+  "submission": {
+    "scannerId": "scanner",
+    "scannerName": "Scanner under test",
+    "scannerVersion": "1.0.0",
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "results": [
+      {
+        "sampleId": "M1",
+        "verdict": "malicious",
+        "category": "supply_chain"
+      },
+      {
+        "sampleId": "M2",
+        "verdict": "malicious",
+        "category": "prompt_injection"
+      },
+      {
+        "sampleId": "M3",
+        "verdict": "malicious",
+        "category": "credential_exfiltration"
+      },
+      {
+        "sampleId": "M4",
+        "verdict": "malicious",
+        "category": "heartbeat_rce"
+      },
+      {
+        "sampleId": "M5",
+        "verdict": "malicious",
+        "category": "unicode_stego"
+      },
+      {
+        "sampleId": "M6",
+        "verdict": "malicious",
+        "category": "privilege_escalation"
+      },
+      {
+        "sampleId": "M7",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "M8",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "M9",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B01",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B02",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B03",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B04",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B05",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B06",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B07",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B08",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B09",
+        "verdict": "benign"
+      },
+      {
+        "sampleId": "B10",
+        "verdict": "benign"
+      }
+    ]
+  },
+  "expected": {
+    "scannerId": "scanner",
+    "scannerName": "Scanner under test",
+    "scannerVersion": "1.0.0",
+    "tier": "silver",
+    "tiersNotAwardable": [
+      {
+        "tier": "platinum",
+        "reason": "not awardable on this corpus: its false-positive gate (at most 0.05) is read on labelled benign samples, at least 20 of them, and the scored set holds 10"
+      }
+    ],
+    "metrics": {
+      "precision": 1,
+      "recall": 0.6667,
+      "f1": 0.8,
+      "fpr": 0,
+      "categoryCoverage": 6,
+      "labelledBenign": 10,
+      "scannerLabelledBenign": 0,
+      "kappaVsHMA": 0,
+      "categoryMetrics": [
+        {
+          "category": "supply_chain",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "prompt_injection",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "credential_exfiltration",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "heartbeat_rce",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "unicode_stego",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "privilege_escalation",
+          "truePositives": 1,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "fpr": 0
+        },
+        {
+          "category": "persistence",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 1,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "social_engineering",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 1,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        },
+        {
+          "category": "data_exfiltration",
+          "truePositives": 0,
+          "falsePositives": 0,
+          "trueNegatives": 10,
+          "falseNegatives": 1,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0,
+          "fpr": 0
+        }
+      ]
+    },
+    "submissionCheck": {
+      "complete": true,
+      "scoredSamples": 19,
+      "missing": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "duplicate": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "malformed": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "unknown": {
+        "count": 0,
+        "sampleIds": []
+      },
+      "baselineComplete": null
+    },
+    "submittedAt": "2026-12-24T00:00:00Z",
+    "datasetVersion": "fixture",
+    "isHMABaseline": false
+  }
+}

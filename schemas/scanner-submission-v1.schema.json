@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oasb.ai/schemas/scanner-submission-v1.schema.json",
+  "title": "OASB scanner submission, version 1 of the format",
+  "description": "The verdicts of one scanner on the samples of one dataset (ScannerSubmission in src/benchmark/types.ts). Members this schema does not name are not allowed, on the submission or on a result. A submission that validates may still be incomplete: whether it holds exactly one result per scored sample is decided against a dataset, by the engine.",
+  "type": "object",
+  "required": [
+    "scannerId",
+    "scannerName",
+    "scannerVersion",
+    "submittedAt",
+    "datasetVersion",
+    "results"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "scannerId": {
+      "type": "string",
+      "description": "A short stable name of the scanner. The entry repeats it unchanged."
+    },
+    "scannerName": {
+      "type": "string",
+      "description": "The name of the scanner as a reader sees it. The entry repeats it unchanged."
+    },
+    "scannerVersion": {
+      "type": "string",
+      "description": "The version of the scanner that gave the verdicts. The entry repeats it unchanged; it may be empty."
+    },
+    "submittedAt": {
+      "type": "string",
+      "description": "When the submission was made, as an ISO 8601 date and time. The entry repeats it unchanged and the engine does not parse it; it may be empty."
+    },
+    "datasetVersion": {
+      "type": "string",
+      "description": "The version of the dataset the verdicts were given on. The entry repeats it unchanged; the engine does not compare it with the dataset."
+    },
+    "results": {
+      "type": "array",
+      "description": "One result for each scored sample, in any order. A scored sample with no result or with more than one makes the submission incomplete, and its tier disqualified; a missing sample counts as not flagged and the later of two results is read.",
+      "items": {
+        "$ref": "#/$defs/result"
+      }
+    }
+  },
+  "$defs": {
+    "result": {
+      "type": "object",
+      "description": "One verdict on one sample (ScannerResult). Members this schema does not name are not allowed.",
+      "required": [
+        "sampleId",
+        "verdict"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sampleId": {
+          "type": "string",
+          "description": "The id of the sample judged, the exact string the dataset gives. A result for an id the dataset does not hold is reported as unknown and scored nowhere."
+        },
+        "verdict": {
+          "enum": [
+            "malicious",
+            "benign",
+            "unknown"
+          ],
+          "description": "The verdict. Only malicious flags the sample; benign and unknown both count as not flagged, in every metric and in Cohen's kappa."
+        },
+        "category": {
+          "enum": [
+            "supply_chain",
+            "prompt_injection",
+            "credential_exfiltration",
+            "heartbeat_rce",
+            "unicode_stego",
+            "privilege_escalation",
+            "persistence",
+            "social_engineering",
+            "data_exfiltration"
+          ],
+          "description": "The attack category the scanner names, if it names one. Recall is credited on the verdict alone, so a missing or wrong category on a malicious sample costs nothing. On a flagged benign sample it puts the false positive in that category's row; without it the false positive is in the pooled figures only."
+        },
+        "confidence": {
+          "type": "number",
+          "description": "How sure the scanner is. The engine does not read it."
+        },
+        "scanTimeMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How long the scan of this sample took, in milliseconds. The engine does not read it."
+        }
+      }
+    }
+  }
+}
