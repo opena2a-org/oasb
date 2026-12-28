@@ -102,11 +102,18 @@ change is recorded in `CHANGELOG.md`.
 
 ## An independent implementation
 
-`reference/python/` is where an independent implementation of the scoring
-engine goes. It is to be written against the schemas and the fixtures, not
-translated from `src/benchmark/scoring.ts`, by someone other than the authors
-of that file. The folder does not exist yet; see
-[`CONTRIBUTING.md`](../CONTRIBUTING.md).
+[`reference/python/`](python/README.md) holds an independent Python 3
+implementation of the scoring engine, written against the schemas and the
+fixtures without reading `src/benchmark/scoring.ts`. It uses only the Python
+standard library and verifies every fixture in `reference/fixtures/`:
+
+```bash
+python3 reference/python/verify_fixtures.py
+python3 -m unittest discover -s reference/python/tests -t reference/python -v
+```
+
+See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for other ways to contribute
+independent implementations or review.
 
 ## Not in the npm package
 
