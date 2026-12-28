@@ -1,7 +1,9 @@
 // Tests the secret-scan job of .github/workflows/security.yml: the workflow
 // runs it on pull requests and pushes to main and on a weekly schedule, the
 // job has no condition of its own and a gitleaks finding fails it, its token
-// can only read the repository, gitleaks is downloaded from its GitHub
+// can only read the repository, the workflow's token can only read it too
+// and a job is given `security-events: write` only when it uploads a SARIF
+// file, which no job does, gitleaks is downloaded from its GitHub
 // release at a pinned version and checked against the archive's sha256, a
 // pull request is read from its base to its head and a push from its
 // previous head to its new head, and the scheduled run reads the full
@@ -103,6 +105,29 @@ function steps(lines) {
   }
   return out;
 }
+
+/** The trimmed lines of a `permissions:` block that starts at `lines[start]`. */
+function granted(lines, start) {
+  const indent = lines[start].search(/\S/);
+  const end = lines.findIndex((line, i) => i > start && line.trim() !== '' && line.search(/\S/) <= indent);
+  return lines.slice(start + 1, end === -1 ? undefined : end).map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('#'));
+}
+
+/** The names of the workflow's jobs. */
+function jobNames(lines) {
+  const start = lines.indexOf('jobs:');
+  assert.notEqual(start, -1, 'security.yml has no jobs: block');
+  const names = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^\S/.test(line)) break;
+    const key = /^ {2}([\w-]+):$/.exec(line);
+    if (key) names.push(key[1]);
+  }
+  return names;
+}
+
+/** Whether a job has a step that uploads a SARIF file to code scanning. */
+const uploadsSarif = (job) => job.some((line) => /^\s*(?:-\s+)?uses:\s*github\/codeql-action\/upload-sarif@/.test(line));
 
 /** A workflow's lines, its secret-scan job's lines and that job's steps. */
 function parse(text) {
@@ -225,6 +250,29 @@ const checks = [
         granted.push(line.trim());
       }
       assert.deepEqual(granted, ['contents: read']);
+    },
+  },
+  {
+    name: 'the workflow token can only read the repository contents, and only a job that uploads a SARIF file may write security events',
+    run(wf) {
+      // A job with no permissions of its own, as dependency-audit and
+      // license-check have none, gets the workflow's.
+      const start = wf.lines.indexOf('permissions:');
+      assert.notEqual(start, -1, 'security.yml has no workflow-level permissions');
+      assert.deepEqual(granted(wf.lines, start), ['contents: read']);
+      const names = jobNames(wf.lines);
+      for (const name of ['secret-scan', 'dependency-audit', 'license-check']) {
+        assert.ok(names.includes(name), `security.yml has no ${name} job`);
+      }
+      const writing = names.filter((name) => {
+        const job = jobLines(wf.lines, name);
+        const at = job.findIndex((line) => /^ {4}permissions:/.test(line));
+        if (at === -1) return false;
+        // `permissions: write-all` on one line, or a block that names the scope.
+        const own = [job[at].trim(), ...granted(job, at)];
+        return own.some((line) => /write-all|^security-events:\s*write\b/.test(line)) && !uploadsSarif(job);
+      });
+      assert.deepEqual(writing, [], 'these jobs upload no SARIF file and may write security events');
     },
   },
   {
@@ -390,6 +438,12 @@ const weakenings = [
   ['the push scan ignores its exit status', '--log-opts "$range" -v --redact', '--log-opts "$range" -v --redact || true'],
   ['the pull request scan sets its exit code to 0', '--log-opts "${BASE_SHA}..${HEAD_SHA}"', '--exit-code 0 --log-opts "${BASE_SHA}..${HEAD_SHA}"'],
   ['the job token may write the repository', '    permissions:\n      contents: read\n', '    permissions:\n      contents: write\n'],
+  ['the workflow token may write security events', 'permissions:\n  contents: read\n\njobs:', 'permissions:\n  contents: read\n  security-events: write\n\njobs:'],
+  ['the workflow token may write the repository', 'permissions:\n  contents: read\n\njobs:', 'permissions:\n  contents: write\n\njobs:'],
+  ['the workflow has no permissions of its own', 'permissions:\n  contents: read\n\njobs:', 'jobs:'],
+  ['the dependency-audit job may write security events', '    name: Dependency Audit\n', '    name: Dependency Audit\n    permissions:\n      contents: read\n      security-events: write\n'],
+  ['the license-check job may write security events', '    name: License Compliance\n', '    name: License Compliance\n    permissions:\n      contents: read\n      security-events: write\n'],
+  ['the license-check job may write everything', '    name: License Compliance\n', '    name: License Compliance\n    permissions: write-all\n'],
   ['the pull request scan reads only its head commit', '"${BASE_SHA}..${HEAD_SHA}"', '"${HEAD_SHA}~1..${HEAD_SHA}"'],
   ['the push scan reads only its head commit', 'range="${BEFORE_SHA}..${AFTER_SHA}"', 'range="${AFTER_SHA}~1..${AFTER_SHA}"'],
   ['the push scan has no fallback when the previous head is missing', 'range="${AFTER_SHA}"\n', 'range="${BEFORE_SHA}..${AFTER_SHA}"\n'],
