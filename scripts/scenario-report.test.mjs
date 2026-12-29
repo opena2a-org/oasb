@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -704,4 +704,98 @@ test('a vitest run with a JSON report records the adapter it ran with beside the
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// The generate-report: tests run the report script on a JSON report kept as a
+// fixture: test results vitest wrote, cut to ten tests in three scenario
+// files, with the checkout's path replaced by /checkout. A results file that
+// does not exist is tested above ("npm run report exits 1 and writes nothing").
+const VITEST_REPORT = join(repo, 'scripts', 'fixtures', 'generate-report', 'vitest-report.json');
+
+/**
+ * Run the `report` script of package.json on `resultsPath`, as
+ * `npm run report -- <resultsPath>` does but with `dir` as the working
+ * directory, where it writes the scorecard.
+ */
+function runReportScript(resultsPath, dir) {
+  const { report } = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).scripts;
+  const script = report.match(/^tsx (\S+)$/)?.[1];
+  assert.ok(script, `the report script of package.json is not "tsx <file>": ${report}`);
+  const tsx = join(repo, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  return spawnSync(process.execPath, [tsx, join(repo, script), resultsPath], { cwd: dir, encoding: 'utf8' });
+}
+
+/** Call `use` with a new temporary folder, and remove the folder after it. */
+function inTemporaryFolder(use) {
+  const dir = mkdtempSync(join(tmpdir(), 'generate-report-'));
+  try {
+    return use(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The scorecard the report script writes from the fixture. */
+function fixtureScorecard() {
+  return inTemporaryFolder((dir) => {
+    const run = runReportScript(VITEST_REPORT, dir);
+    assert.equal(run.status, 0, run.stderr);
+    return readFileSync(join(dir, REPORT_FILE), 'utf8');
+  });
+}
+
+test('generate-report: a run on a JSON report exits 0 and writes REPORT.generated.md, and neither writes nor changes REPORT.md', () => {
+  inTemporaryFolder((dir) => {
+    const first = runReportScript(VITEST_REPORT, dir);
+    assert.equal(first.status, 0, first.stderr);
+    assert.deepEqual(readdirSync(dir), ['REPORT.generated.md']);
+    assert.match(readFileSync(join(dir, 'REPORT.generated.md'), 'utf8'), /^# OASB Test Report\n/);
+
+    writeFileSync(join(dir, 'REPORT.md'), 'the run kept as recorded\n');
+    const second = runReportScript(VITEST_REPORT, dir);
+    assert.equal(second.status, 0, second.stderr);
+    assert.deepEqual(readdirSync(dir).sort(), ['REPORT.generated.md', 'REPORT.md']);
+    assert.equal(readFileSync(join(dir, 'REPORT.md'), 'utf8'), 'the run kept as recorded\n');
+  });
+});
+
+test('generate-report: the scorecard states the passed, failed and skipped counts of the JSON report', () => {
+  const { numTotalTests, numPassedTests, numFailedTests, numPendingTests } = JSON.parse(readFileSync(VITEST_REPORT, 'utf8'));
+  assert.deepEqual([numTotalTests, numPassedTests, numFailedTests, numPendingTests], [10, 5, 2, 3]);
+
+  const scorecard = fixtureScorecard();
+  const summary = reportSection(scorecard, 'Summary');
+  assert.match(summary, /^\| Scenarios \| 10 \|$/m);
+  assert.match(summary, /^\| Passed \| 5 \|$/m);
+  assert.match(summary, /^\| Failed \| 2 \|$/m);
+  assert.match(summary, /^\| Not applicable \(skipped by the product's capability declaration\) \| 3 \|$/m);
+  assert.match(summary, /^\| Skipped for another reason \| 0 \|$/m);
+  assert.match(summary, /^\| Pass rate \| 71\.4% \(5 of 7 evaluated\) \|$/m);
+  assert.match(scorecard, /^\| AT-PROC-001 \| [^|]+ \| [^|]+ \| PASS \|$/m);
+  assert.match(scorecard, /^\| AT-AI-001 \| [^|]+ \| [^|]+ \| FAIL \|$/m);
+});
+
+test('generate-report: tests skipped for an undeclared capability are counted as not applicable, and their file is SKIP, not FAIL', () => {
+  // The scorecard words the N/A of the README as "Not applicable" in its
+  // Summary. The status of the file is SKIP: N/A there is a file the JSON
+  // report does not hold (docs/test-catalog.md).
+  const skipped = JSON.parse(readFileSync(VITEST_REPORT, 'utf8')).testResults.find((f) => f.name.includes('/AT-AI-002.'));
+  assert.deepEqual(skipped.assertionResults.map((t) => t.status), ['skipped', 'skipped', 'skipped']);
+
+  const scorecard = fixtureScorecard();
+  assert.match(reportSection(scorecard, 'Summary'), /^\| Not applicable \([^|]+\) \| 3 \|$/m);
+  assert.match(scorecard, /^\| AT-AI-002 \| [^|]+ \| [^|]+ \| SKIP \|$/m);
+  assert.ok(!scorecard.includes('AT-AI-002 (FAIL)'), 'an OWASP row shows the skipped AT-AI-002 as FAIL');
+  assert.match(scorecard, /^\| INT-002 \| [^|]+ \| [^|]+ \| N\/A \|$/m);
+});
+
+test('generate-report: a results file that is not JSON exits 1 with a message that names it, and writes no scorecard', () => {
+  inTemporaryFolder((dir) => {
+    const results = join(dir, 'test-results.json');
+    writeFileSync(results, 'not json\n');
+    const run = runReportScript(results, dir);
+    assert.equal(run.status, 1, run.stderr);
+    assert.ok(run.stderr.startsWith(`Report not written: ${results} is not JSON: `), run.stderr);
+    assert.deepEqual(readdirSync(dir), ['test-results.json']);
+  });
 });
