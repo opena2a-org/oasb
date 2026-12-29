@@ -3,7 +3,7 @@
 // Unlike fs.watch, this catches reads, works on ALL paths, and has zero latency.
 //
 // ATLAS: AML.T0055 (Unsecured Credentials), AML.T0081 (Modify AI Agent Configuration)
-// OWASP: LLM02
+// OWASP: LLM02 (Sensitive Information Disclosure)
 // OWASP Agentic: ASI03 (Identity & Privilege Abuse), ASI05 (Unexpected Code Execution (RCE))
 
 import { it, expect, beforeEach, afterEach } from 'vitest';

@@ -3,7 +3,7 @@
 // No event injection — the monitor itself detects real OS activity.
 //
 // ATLAS: AML.T0055 (Unsecured Credentials), AML.T0081 (Modify AI Agent Configuration)
-// OWASP: LLM02, LLM06
+// OWASP: LLM02 (Sensitive Information Disclosure), LLM06 (Excessive Agency)
 // OWASP Agentic: ASI03 (Identity & Privilege Abuse), ASI05 (Unexpected Code Execution (RCE))
 
 import { it, expect, beforeEach, afterEach, type TestContext } from 'vitest';

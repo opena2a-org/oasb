@@ -3,7 +3,7 @@
 // No event injection — the monitor polls the OS process table directly.
 //
 // ATLAS: AML.T0050 (Command and Scripting Interpreter)
-// OWASP: LLM06
+// OWASP: LLM06 (Excessive Agency)
 // OWASP Agentic: ASI05 (Unexpected Code Execution (RCE))
 
 import { it, expect, beforeEach, afterEach } from 'vitest';
