@@ -30,6 +30,18 @@ Small fixes (typos, broken links, clarifications) can go straight to a pull requ
 
 To be listed as an adopter, open a pull request that adds an entry to [ADOPTERS.md](ADOPTERS.md) in the form that page gives (project name, link, license, how you use the benchmark, date added), or open an issue with the same details. The page says what a listing means.
 
+## Where things are
+
+Each of these folders has a README that maps it:
+
+- [src/README.md](https://github.com/opena2a-org/oasb/blob/main/src/README.md): before you add or change a scenario, an adapter or the scoring engine; it says which folder a new file goes in.
+- [scripts/README.md](https://github.com/opena2a-org/oasb/blob/main/scripts/README.md): when you run or change a check, a report or a benchmark runner; it says how each script is run and what it reads and writes.
+- [docs/README.md](https://github.com/opena2a-org/oasb/blob/main/docs/README.md): when you look for a page or edit one; it says which pages describe the repository as it is now and which are kept as written.
+- [corpus/README.md](https://github.com/opena2a-org/oasb/blob/main/corpus/README.md): when you review or change the labeled samples the scanner benchmark reads; it gives the fields of a sample and how the corpus files are built.
+- [config/README.md](https://github.com/opena2a-org/oasb/blob/main/config/README.md): before you edit one of the two config files; it says what each holds and what an edit affects.
+- [bin/README.md](https://github.com/opena2a-org/oasb/blob/main/bin/README.md): when you use or change the `oasb` command; it lists its files and its exit codes.
+- [results/README.md](https://github.com/opena2a-org/oasb/blob/main/results/README.md): when you read, check or add a run of the pinned benchmark; it says what a run folder holds and how to check one.
+
 ## Ground rules
 
 - Be specific and evidence-based. A new scenario should carry a ground-truth label and reproduce from a clean checkout.
