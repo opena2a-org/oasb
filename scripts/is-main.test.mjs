@@ -20,6 +20,7 @@ const SCRIPTS = [
   'bait-edition.mjs',
   'check-documented-commands.mjs',
   'check-maturity-page.mjs',
+  'check-mitre-atlas-mapping.mjs',
   'check-owasp-mapping.mjs',
   'check-test-counts.mjs',
   'check-vendor.mjs',

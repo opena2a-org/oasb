@@ -69,6 +69,23 @@ with `npx tsx`, through the `tsx` devDependency.
 - Run by: the test suite. `check-owasp-mapping.test.mjs` runs it on the
   repository and on fixtures.
 
+### `check-mitre-atlas-mapping.mjs`
+
+- What it does: holds `docs/mitre-atlas-mapping.md` to the scenario files.
+  Every scenario ID the page names is the ID of a scenario file, every ATLAS
+  identifier it writes has the form of one (`AML.T0000`, `AML.T0000.000`,
+  `AML.TA0000` or `AML.M0000`; no network is used, so only the form is
+  checked), and the page lists each scenario under exactly the techniques the
+  file's `// ATLAS:` line names, or in the table of defensive and capability
+  tests when the file has no such line. Each problem is one line with the
+  page's line number.
+- How it is run: `node scripts/check-mitre-atlas-mapping.mjs [path/to/repo]`.
+- Reads: the `*.test.ts` files under `src/atomic`, `src/integration`,
+  `src/baseline` and `src/e2e`, and `docs/mitre-atlas-mapping.md`.
+- Writes: nothing.
+- Run by: the test suite. `check-owasp-mapping.test.mjs` runs it on the
+  repository, on page texts written in the test and on fixtures.
+
 ### `check-maturity-page.mjs`
 
 - What it does: checks `docs/shield-maturity-extension.md`, the page that
@@ -113,8 +130,8 @@ with `npx tsx`, through the `tsx` devDependency.
   `STATEMENTS` is updated here.
 - How it is run: it has no command. `check-readme.mjs`,
   `check-test-counts.mjs`, `check-owasp-mapping.mjs`,
-  `check-documented-commands.mjs`, `scenario-report.mjs` and
-  `scenario-floor.ts` import it.
+  `check-mitre-atlas-mapping.mjs`, `check-documented-commands.mjs`,
+  `scenario-report.mjs` and `scenario-floor.ts` import it.
 - Reads and writes: nothing of its own.
 - Run by: the scripts that import it. `check-readme.test.mjs`,
   `check-test-counts.test.mjs` and `oasb-bin.test.mjs` import it.
@@ -581,8 +598,9 @@ written for, beyond those headers.
   another file imports it.
 - How it is run: it has no command. `bait-edition.mjs`,
   `check-documented-commands.mjs`, `check-maturity-page.mjs`,
-  `check-owasp-mapping.mjs`, `check-test-counts.mjs`, `check-vendor.mjs` and
-  `control-drift.mjs` import it.
+  `check-mitre-atlas-mapping.mjs`, `check-owasp-mapping.mjs`,
+  `check-test-counts.mjs`, `check-vendor.mjs` and `control-drift.mjs` import
+  it.
 - Reads and writes: nothing.
 - Run by: the scripts that import it. `is-main.test.mjs` starts each of them
   in the ways the header lists.
