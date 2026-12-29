@@ -17,7 +17,7 @@ projects that use the benchmark and says what a listing means.
 
 | Page | What it is | Kind |
 |------|------------|------|
-| [adapters.md](adapters.md) | The adapters the suite runs against, the surfaces each declares, the tests that fail under llm-guard and rebuff, and where cross-product detection numbers come from. | Current reference |
+| [adapters.md](adapters.md) | The adapters the suite runs against, the surfaces each declares, a skeleton to start your own adapter from, the tests that fail under llm-guard and rebuff, and where cross-product detection numbers come from. | Current reference |
 | [AUDIT-2026-06-03.md](AUDIT-2026-06-03.md) | The correctness and consistency audit of the benchmark, its published numbers and its MITRE ATLAS and OWASP mappings, done on the date in its name. | Dated record: the page says it is kept as written and is not current, with corrections marked in place |
 | [bait-compliance.md](bait-compliance.md) | The bait compliance track, which measures whether an agent run in a lab does what bait planted in its content asks: the run record format and the command that reads the records into an edition. | Current reference |
 | [how-it-works.md](how-it-works.md) | What OASB evaluates, how it differs from HackMyAgent, the related OpenA2A tools, how the OpenA2A CLI and HackMyAgent compute their OASB-1 percentages, and which of their commands exit non-zero on a Not Passing rating. | Current reference |
