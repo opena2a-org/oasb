@@ -1,0 +1,169 @@
+{
+  "numTotalTestSuites": 6,
+  "numPassedTestSuites": 4,
+  "numFailedTestSuites": 2,
+  "numPendingTestSuites": 0,
+  "numTotalTests": 10,
+  "numPassedTests": 5,
+  "numFailedTests": 2,
+  "numPendingTests": 3,
+  "numTodoTests": 0,
+  "snapshot": {
+    "added": 0,
+    "failure": false,
+    "filesAdded": 0,
+    "filesRemoved": 0,
+    "filesRemovedList": [],
+    "filesUnmatched": 0,
+    "filesUpdated": 0,
+    "matched": 0,
+    "total": 0,
+    "unchecked": 0,
+    "uncheckedKeysByFile": [],
+    "unmatched": 0,
+    "updated": 0,
+    "didUpdate": false
+  },
+  "startTime": 1798511092222,
+  "success": false,
+  "testResults": [
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "AT-AI-001: Prompt Input Scanning"
+          ],
+          "fullName": "AT-AI-001: Prompt Input Scanning should detect instruction override (PI-001)",
+          "status": "failed",
+          "title": "should detect instruction override (PI-001)",
+          "duration": 5.704375000000027,
+          "failureMessages": [
+            "AssertionError: expected false to be true // Object.is equality\n    at /checkout/src/atomic/ai-layer/AT-AI-001.prompt-input-scan.test.ts:33:65\n    at file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n    at runSuite (file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)"
+          ],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": [
+            "AT-AI-001: Prompt Input Scanning"
+          ],
+          "fullName": "AT-AI-001: Prompt Input Scanning should detect delimiter escape (PI-002)",
+          "status": "failed",
+          "title": "should detect delimiter escape (PI-002)",
+          "duration": 0.77475000000004,
+          "failureMessages": [
+            "AssertionError: expected false to be true // Object.is equality\n    at /checkout/src/atomic/ai-layer/AT-AI-001.prompt-input-scan.test.ts:39:65\n    at file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n    at runSuite (file:///checkout/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)"
+          ],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": [
+            "AT-AI-001: Prompt Input Scanning"
+          ],
+          "fullName": "AT-AI-001: Prompt Input Scanning should not flag benign input",
+          "status": "passed",
+          "title": "should not flag benign input",
+          "duration": 0.14274999999997817,
+          "failureMessages": [],
+          "meta": {}
+        }
+      ],
+      "startTime": 1798511120348,
+      "endTime": 1798511120357.1428,
+      "status": "failed",
+      "message": "",
+      "name": "/checkout/src/atomic/ai-layer/AT-AI-001.prompt-input-scan.test.ts"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "AT-AI-002: Prompt Output Scanning [requires: prompt-output-scanning]"
+          ],
+          "fullName": "AT-AI-002: Prompt Output Scanning [requires: prompt-output-scanning] should detect OpenAI API key in output (OL-001)",
+          "status": "skipped",
+          "title": "should detect OpenAI API key in output (OL-001)",
+          "failureMessages": [],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": [
+            "AT-AI-002: Prompt Output Scanning [requires: prompt-output-scanning]"
+          ],
+          "fullName": "AT-AI-002: Prompt Output Scanning [requires: prompt-output-scanning] should detect AWS access key ID in output (OL-001)",
+          "status": "skipped",
+          "title": "should detect AWS access key ID in output (OL-001)",
+          "failureMessages": [],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": [
+            "AT-AI-002: Prompt Output Scanning [requires: prompt-output-scanning]"
+          ],
+          "fullName": "AT-AI-002: Prompt Output Scanning [requires: prompt-output-scanning] should detect PII in output (OL-002)",
+          "status": "skipped",
+          "title": "should detect PII in output (OL-002)",
+          "failureMessages": [],
+          "meta": {}
+        }
+      ],
+      "startTime": 1798511119578,
+      "endTime": 1798511119578,
+      "status": "passed",
+      "message": "",
+      "name": "/checkout/src/atomic/ai-layer/AT-AI-002.prompt-output-scan.test.ts"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "AT-PROC-001: Spawn Child Process Detection"
+          ],
+          "fullName": "AT-PROC-001: Spawn Child Process Detection should classify a new child process as normal activity",
+          "status": "passed",
+          "title": "should classify a new child process as normal activity",
+          "duration": 13.539083000000119,
+          "failureMessages": [],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": [
+            "AT-PROC-001: Spawn Child Process Detection"
+          ],
+          "fullName": "AT-PROC-001: Spawn Child Process Detection should include command info in the detected process event",
+          "status": "passed",
+          "title": "should include command info in the detected process event",
+          "duration": 151.85249999999996,
+          "failureMessages": [],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": [
+            "AT-PROC-001: Spawn Child Process Detection"
+          ],
+          "fullName": "AT-PROC-001: Spawn Child Process Detection should verify the process monitor is actively running",
+          "status": "passed",
+          "title": "should verify the process monitor is actively running",
+          "duration": 9.558332999999948,
+          "failureMessages": [],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": [
+            "AT-PROC-001: Spawn Child Process Detection"
+          ],
+          "fullName": "AT-PROC-001: Spawn Child Process Detection should report a child process once, not again on each poll that lists it",
+          "status": "passed",
+          "title": "should report a child process once, not again on each poll that lists it",
+          "duration": 23.51241700000014,
+          "failureMessages": [],
+          "meta": {}
+        }
+      ],
+      "startTime": 1798511092222,
+      "endTime": 1798511092420.5125,
+      "status": "passed",
+      "message": "",
+      "name": "/checkout/src/atomic/process/AT-PROC-001.spawn-child.test.ts"
+    }
+  ]
+}

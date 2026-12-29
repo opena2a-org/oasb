@@ -612,7 +612,9 @@ and `npm test` runs that first. Some of them start vitest themselves.
 `scripts/fixtures/` holds files those tests use and the suite does not run on
 its own: `no-capability-adapter.cjs`, an adapter that declares no
 capabilities, used by `adapter-gating.test.mjs`, `oasb-bin.test.mjs`,
-`scenario-floor.test.mjs` and `scenario-report.test.mjs`; and
+`scenario-floor.test.mjs` and `scenario-report.test.mjs`;
+`generate-report/vitest-report.json`, a vitest JSON report of ten tests, from
+which `scenario-report.test.mjs` has `generate-report.ts` write a scorecard; and
 `inconclusive-skip/`, a set of vitest test files that `check-test-counts.test.mjs`
 runs with vitest to read their JSON report. `vitest.config.ts` includes
 `src/` only, so the main suite does not pick them up.
