@@ -11,8 +11,9 @@
 // A level adds its controls to those of the levels below it, as
 // `hackmyagent secure -b oasb-1 -l <level>` checks them. The controls are
 // read from oasb-1-checklist.json beside this file. docs/oasb-1-checklist.md
-// is the same checklist as a page, and scripts/oasb-1-checklist.test.mjs
-// fails when the page and the command's output differ.
+// is the same checklist as a page, which scripts/checklist-page.mjs writes
+// from that file, and scripts/oasb-1-checklist.test.mjs fails when the page
+// is not the one that script writes, or differs from the command's output.
 // oasb-1-checklist.json is the benchmark's own list of the controls: no
 // package of a scanner is read for it, and none is written to it.
 // scripts/control-drift.mjs (npm run check:drift) reports where the OASB-1

@@ -24,6 +24,7 @@ const SCRIPTS = [
   'check-owasp-mapping.mjs',
   'check-test-counts.mjs',
   'check-vendor.mjs',
+  'checklist-page.mjs',
   'control-drift.mjs',
 ];
 

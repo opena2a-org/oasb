@@ -1,6 +1,6 @@
 # Open Agent Security Benchmark (OASB)
 
-Standardized attack scenarios that evaluate whether a runtime security tool can detect and respond to threats against AI agents. Each scenario is mapped to the [OWASP Top 10 for Agentic Applications (2026)](docs/owasp-agentic-mapping.md), and most also to the OWASP Top 10 for LLM Applications (2025).
+Standardized attack scenarios that evaluate whether a runtime security tool can detect and respond to threats against AI agents. Each scenario is mapped to the [OWASP Top 10 for Agentic Applications (2026)](docs/owasp-agentic-mapping.md), and most also to the OWASP Top 10 for LLM Applications (2025). For a security team that has to write down what an AI agent must satisfy before it is let in, the [OASB-1 checklist](docs/oasb-1-checklist.md) lists every OASB-1 control by level, each with a question to ask a vendor and the steps that verify it.
 
 ```bash
 npx @opena2a/oasb AT-AI-001   # one scenario file: prompt input scanning, against the reference adapter

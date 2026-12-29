@@ -201,6 +201,30 @@ with `npx tsx`, through the `tsx` devDependency.
   the pinned release, which it packs from the npm registry, and on copies of
   the list with changes planted in them.
 
+## The checklist page
+
+### `checklist-page.mjs`
+
+- What it does: writes `docs/oasb-1-checklist.md`, the OASB-1 checklist as a
+  page, from `bin/oasb-1-checklist.json`, the benchmark's list of the OASB-1
+  controls and the file the checklist command prints. The counts the page
+  states, its Levels table, its Verification list and the section of each
+  control are written from the list, so a control added to the list reaches
+  the page when the script is run again. With `--check` it writes nothing
+  and says whether the page is the one it would write.
+- How it is run: `npm run checklist:page`, or
+  `node scripts/checklist-page.mjs [--check] [path/to/repo]`. It exits 0
+  when the page was written, or with `--check` when the page is the one it
+  writes, and 1 when the list could not be read, or with `--check` when the
+  page differs or is missing.
+- Reads: `bin/oasb-1-checklist.json` and, with `--check`,
+  `docs/oasb-1-checklist.md`.
+- Writes: `docs/oasb-1-checklist.md`, without `--check`.
+- Run by: a person, after a change to the list. `oasb-1-checklist.test.mjs`
+  compares the committed page byte for byte with the page the script writes
+  from the list, and runs the script on a copy of the list in a temporary
+  directory with a made-up control added.
+
 ## Release smoke
 
 ### `release-smoke.sh`
@@ -599,8 +623,8 @@ written for, beyond those headers.
 - How it is run: it has no command. `bait-edition.mjs`,
   `check-documented-commands.mjs`, `check-maturity-page.mjs`,
   `check-mitre-atlas-mapping.mjs`, `check-owasp-mapping.mjs`,
-  `check-test-counts.mjs`, `check-vendor.mjs` and `control-drift.mjs` import
-  it.
+  `check-test-counts.mjs`, `check-vendor.mjs`, `checklist-page.mjs` and
+  `control-drift.mjs` import it.
 - Reads and writes: nothing.
 - Run by: the scripts that import it. `is-main.test.mjs` starts each of them
   in the ways the header lists.

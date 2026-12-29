@@ -430,7 +430,13 @@ README's test counts do not include them.
   and of the levels below it; when a count the page states is not that of
   the controls it lists; when an argument the command does not take does
   not exit 1 with the usage; when a scenario file has the ID `checklist`;
-  or when the README does not link the page and name the command.
+  when the README does not link the page above its first H2, in a sentence
+  that says who it is for, or does not name the command; when the page is
+  not, byte for byte, the one `scripts/checklist-page.mjs` (also
+  `npm run checklist:page`) writes from the controls, or that script, run
+  on a copy of the controls with a made-up one added, does not fail its
+  `--check` and then write the page with that control; or when the command
+  does not print each control id once, as text and as JSON.
 - `scripts/check-vendor.test.mjs`: the vendored id check
   (`scripts/check-vendor.mjs`, also `npm run check:vendor`). The check packs
   the hackmyagent release that `VENDOR.json` pins by exact version and

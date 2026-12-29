@@ -8,17 +8,23 @@
 // temporary directory. The page is read as text: a control is a ### heading
 // under the ## heading of a level, with the lines below it, and each is held
 // equal to the control the command prints as JSON and as text.
+//
+// The page is written from the list by scripts/checklist-page.mjs, and is
+// held byte for byte to what that script writes. The script is also run on a
+// copy of the list in a temporary directory, with a made-up control added:
+// nothing is written outside that directory.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { CHECKLIST_USAGE, levelsUpTo, loadChecklist } from '../bin/checklist.mjs';
+import { CHECKLIST_USAGE, checklistAt, levelsUpTo, loadChecklist } from '../bin/checklist.mjs';
 import { scenarioFiles } from '../bin/run-scenario.mjs';
+import { CONTROLS, PAGE as WRITTEN_PAGE, USAGE as PAGE_USAGE, checklistPage, readChecklist } from './checklist-page.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = 'docs/oasb-1-checklist.md';
@@ -344,8 +350,133 @@ test('above its first H2 the page says the package on npm has no oasb command ye
   }
 });
 
-test('the README links the page and names the command', () => {
+test('the README links the page above its first H2, in a sentence that says who it is for, and names the command', () => {
   const readme = read('README.md');
-  assert.match(readme, /\]\(docs\/oasb-1-checklist\.md\)/, 'the README does not link docs/oasb-1-checklist.md');
   assert.match(readme, /`npx @opena2a\/oasb checklist`/, 'the README does not name npx @opena2a/oasb checklist');
+  // The first screen is what stands above the first H2: the link is there,
+  // in prose and not in a code block, and its sentence opens with the reader
+  // the page is for.
+  const first = readme.split(/^## /m)[0].replace(/^(```|~~~)[^]*?^\1.*$/gm, '');
+  const link = '[OASB-1 checklist](docs/oasb-1-checklist.md)';
+  assert.ok(first.includes(link), 'the README does not link docs/oasb-1-checklist.md above its first H2');
+  const sentence = first.split(/\.\s+/).find((s) => s.includes(link));
+  assert.match(sentence, /^For a security team that /, `the sentence that links the page does not open with who the page is for: ${sentence}`);
+});
+
+test('the committed page is, byte for byte, the page scripts/checklist-page.mjs writes from the list', () => {
+  assert.equal(WRITTEN_PAGE, PAGE);
+  assert.equal(CONTROLS, 'bin/oasb-1-checklist.json');
+  // The list the script reads is the one the command prints.
+  const list = readChecklist(repo);
+  assert.deepEqual(list, loadChecklist());
+  const written = Buffer.from(checklistPage(list), 'utf8');
+  const committed = readFileSync(join(repo, PAGE));
+  assert.ok(
+    written.equals(committed),
+    `${PAGE} is not the page scripts/checklist-page.mjs writes from ${CONTROLS}: run npm run checklist:page and commit the page`,
+  );
+  // The count the page states is the count of controls in the list.
+  const stated = Number(/^A checklist of the (\d+) controls of OASB-1\b/m.exec(committed.toString('utf8'))?.[1]);
+  assert.equal(stated, list.controls.length);
+  assert.equal(JSON.parse(read('package.json')).scripts['checklist:page'], 'node scripts/checklist-page.mjs');
+});
+
+/** Runs `node scripts/checklist-page.mjs <args>`. */
+function writePage(args) {
+  return spawnSync(process.execPath, [join(repo, 'scripts', 'checklist-page.mjs'), ...args], { encoding: 'utf8' });
+}
+
+test('a control added to the list fails the page check until the script writes the page again', () => {
+  // A made-up control, added to a copy of the list in a temporary directory
+  // that holds the committed page.
+  const made = {
+    id: '99.1',
+    name: 'Made-up Control',
+    level: 'L2',
+    category: 'Made-up Category',
+    requirement: 'A made-up agent MUST satisfy a made-up requirement.',
+    question: 'Does the made-up agent satisfy the made-up requirement?',
+    steps: ['Read the made-up requirement', 'Check the made-up agent against it'],
+    verification: 'manual',
+    checks: [],
+  };
+  const list = loadChecklist();
+  const longer = { ...list, controls: [...list.controls, made] };
+  const committed = read(PAGE);
+  // In memory: the page of the longer list is not the committed page.
+  assert.notEqual(checklistPage(longer), committed, 'the page of a list with one more control is the committed page');
+  const root = mkdtempSync(join(tmpdir(), 'oasb-checklist-page-'));
+  try {
+    mkdirSync(join(root, 'bin'));
+    mkdirSync(join(root, 'docs'));
+    writeFileSync(join(root, CONTROLS), `${JSON.stringify(list, null, 2)}\n`);
+    writeFileSync(join(root, PAGE), committed);
+    // The committed page is the page of the list as it is.
+    let r = writePage(['--check', root]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `${PAGE} is the page of the ${list.controls.length} controls of ${CONTROLS}\n`);
+    // With the control added it is not, and the check writes nothing.
+    writeFileSync(join(root, CONTROLS), `${JSON.stringify(longer, null, 2)}\n`);
+    r = writePage(['--check', root]);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, new RegExp(`^FAIL docs/oasb-1-checklist\\.md is not the page of the ${longer.controls.length} controls of `));
+    assert.equal(readFileSync(join(root, PAGE), 'utf8'), committed, '--check wrote the page');
+    // The script writes the page of the longer list: the control is on it,
+    // under its level, and the count is that of the longer list.
+    r = writePage([root]);
+    assert.equal(r.status, 0, r.stderr);
+    const page = readFileSync(join(root, PAGE), 'utf8');
+    assert.equal(page, checklistPage(longer));
+    assert.match(page, new RegExp(`^A checklist of the ${longer.controls.length} controls of OASB-1\\b`, 'm'));
+    const levels = parsePage(page);
+    assert.deepEqual(differences(levels, checklistAt(longer, 'L3').controls, { what: 'the longer list' }), []);
+    const last = levels.find((l) => l.id === made.level).controls.at(-1);
+    assert.equal(last.id, made.id);
+    assert.equal(last.question, made.question);
+    assert.deepEqual(last.steps, made.steps);
+    assert.equal(writePage(['--check', root]).status, 0);
+    // A page that is missing is not the page the script writes, and a list
+    // that cannot be read fails with the file's name.
+    rmSync(join(root, PAGE));
+    assert.equal(writePage(['--check', root]).status, 1);
+    rmSync(join(root, CONTROLS));
+    r = writePage([root]);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /^FAIL bin\/oasb-1-checklist\.json: /);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  // The committed page of the repository is as it was.
+  assert.equal(read(PAGE), committed);
+  // An argument the script does not take exits 1 with the usage; --help prints it.
+  for (const args of [['--bogus'], ['a', 'b']]) {
+    const r = writePage(args);
+    assert.equal(r.status, 1, args.join(' '));
+    assert.match(r.stderr, /^usage: node scripts\/checklist-page\.mjs /, args.join(' '));
+  }
+  const help = writePage(['--help']);
+  assert.equal(help.status, 0, help.stderr);
+  assert.equal(help.stdout, `${PAGE_USAGE}\n`);
+});
+
+test('the command prints each control id of the list once, as text and as JSON, and at a level the ids of that level and of the levels below it', () => {
+  const list = loadChecklist();
+  /** The ids the text output heads a control with, in the order printed. */
+  const printed = (text) => [...text.matchAll(/^(\d+\.\d+) \S/gm)].map((m) => m[1]);
+  for (const args of [[], ...list.levels.map((l) => ['--level', l.id])]) {
+    const levels = args.length ? levelsUpTo(list, args[1]) : list.levels.map((l) => l.id);
+    // The ids of the list at those levels, level by level, as the command orders them.
+    const ids = levels.flatMap((level) => list.controls.filter((c) => c.level === level).map((c) => c.id));
+    assert.ok(ids.length > 0, `the list has no control at ${levels.join(', ')}`);
+    const r = checklist(args);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(printed(r.stdout), ids, `checklist ${args.join(' ')}`);
+    const json = checklist([...args, '--json']);
+    assert.equal(json.status, 0, json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout).controls.map((c) => c.id), ids, `checklist ${args.join(' ')} --json`);
+  }
+  // Without a level the ids are all those of the list, each once.
+  const all = printed(checklist().stdout);
+  assert.equal(new Set(all).size, all.length);
+  assert.deepEqual([...all].sort(), list.controls.map((c) => c.id).sort());
 });
