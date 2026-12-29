@@ -3835,6 +3835,29 @@ table row or a scenario file's header; or other, which says what it changes.
   `</script>` from ending it. Each of the other start tags above gives the
   same exits. A `>` inside a quoted value is still part of the value.
 
+## The OASB-1 checklist page is written from the list of controls - 2026-12-29
+
+`docs/oasb-1-checklist.md`, the OASB-1 checklist as a page, was written by
+hand and held to `bin/oasb-1-checklist.json`, the list of the controls, by a
+test that read the page back. The README linked it under a later heading. The
+controls, their texts and what `npx @opena2a/oasb checklist` prints do not
+change; the list holds 46 controls, the count the page states.
+
+- `npm run checklist:page` (`scripts/checklist-page.mjs`) writes the page
+  from the list: the counts, the Levels table, the Verification list and
+  the section of each control. With `--check` it writes nothing and exits 1
+  when the page is not the one it would write.
+- `scripts/oasb-1-checklist.test.mjs` fails when the committed page is not,
+  byte for byte, the page the script writes from the list, as it is after a
+  control is added to the list and the page is not written again; and when
+  the command does not print each control id of the list once, as text and
+  as JSON.
+- The page says, under Source, that it is written from the list and names
+  the command that writes it.
+- The README links the checklist above its first heading, in a sentence
+  that says it is for a security team that has to write down what an AI
+  agent must satisfy before it is let in.
+
 ## Every tier is decided from labelled samples alone - 2026-12-25
 
 An audit of 2026-12-25 reported that the top tier of the scanner benchmark

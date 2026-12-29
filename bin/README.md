@@ -13,11 +13,13 @@ this page included.
 | `oasb.mjs` | the entry point of the `oasb` command | the `oasb` command of the package; `node bin/oasb.mjs` in a checkout |
 | `run-scenario.mjs` | runs one scenario file and prints its verdict | `oasb.mjs`, for any first argument other than `checklist` |
 | `checklist.mjs` | prints the OASB-1 checklist | `oasb.mjs`, when the first argument is `checklist` |
-| `oasb-1-checklist.json` | the benchmark's list of the OASB-1 controls, which the checklist prints | `checklist.mjs`; `scripts/control-drift.mjs` |
+| `oasb-1-checklist.json` | the benchmark's list of the OASB-1 controls, which the checklist prints | `checklist.mjs`; `scripts/checklist-page.mjs`; `scripts/control-drift.mjs` |
 
 No npm script of `package.json` runs `oasb.mjs`, `run-scenario.mjs` or
 `checklist.mjs`; `npm run check:drift` runs `scripts/control-drift.mjs`, which
-reads `oasb-1-checklist.json` and writes nothing.
+reads `oasb-1-checklist.json` and writes nothing, and
+`npm run checklist:page` runs `scripts/checklist-page.mjs`, which reads it
+and writes `docs/oasb-1-checklist.md`.
 
 In a checkout, after `npm ci` and `npm run build`, the same command runs from
 the root of the repository as `node bin/oasb.mjs`:
@@ -139,8 +141,10 @@ requirement, question, steps, verification (`automated`, `manual` or
   the package of a scanner the benchmark grades.
 
 [`docs/oasb-1-checklist.md`](../docs/oasb-1-checklist.md) is the same
-checklist as a page, and the page follows the file:
-`scripts/oasb-1-checklist.test.mjs` fails when a control of the page differs
+checklist as a page, and the page is written from the file:
+`npm run checklist:page` (`scripts/checklist-page.mjs`) writes it, and
+`scripts/oasb-1-checklist.test.mjs` fails when the committed page is not,
+byte for byte, the one that script writes, when a control of the page differs
 from the one `node bin/oasb.mjs checklist` prints, as JSON or as text, or
 when the counts the page states are not those of its controls. The questions
 are in the file, as the other texts of a control are.
