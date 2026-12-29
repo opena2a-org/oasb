@@ -52,14 +52,17 @@ The vulnerabilities `npm ci` reports are in vitest, the test runner, and in the 
 
 ## Evaluating Other Products
 
-To evaluate another tool, implement `SecurityProductAdapter` from `src/harness/adapter.ts`, declare its capabilities, and select it with `OASB_ADAPTER`:
+To evaluate another tool, implement `SecurityProductAdapter` from `src/harness/adapter.ts`, declare its capabilities, and select it with `OASB_ADAPTER`. Start from `examples/skeleton-adapter.mjs`, which is in the repository clone and not in the npm package: copy it, fill in the methods that call your product, and add the capabilities they cover to the set `getCapabilities()` returns.
 
 ```bash
-npm test                              # ARP (arp-guard), the reference adapter (default)
-OASB_ADAPTER=llm-guard npm test       # the llm-guard npm package
-OASB_ADAPTER=rebuff npm test          # the rebuff npm package
-OASB_ADAPTER=./my-adapter.js npm test # your own adapter module
+npm test                                       # ARP (arp-guard), the reference adapter (default)
+OASB_ADAPTER=llm-guard npx vitest run          # the llm-guard npm package
+OASB_ADAPTER=rebuff npx vitest run             # the rebuff npm package
+cp examples/skeleton-adapter.mjs my-adapter.mjs
+OASB_ADAPTER=./my-adapter.mjs npx vitest run   # your own adapter module
 ```
+
+`npx vitest run` runs the suite alone. `npm test` first runs the checks of this repository, which expect the reference adapter. The skeleton declares no capability, so every attack scenario is N/A until you add one; [Adapters](docs/adapters.md#a-skeleton-for-your-own-adapter) says how to fill it in.
 
 Tests for a surface the adapter does not declare are marked **N/A (skipped)**, not FAIL. A run in which every selected attack scenario is N/A measured nothing and exits 2.
 
