@@ -25,7 +25,9 @@
 // it lists, and that the pages under docs/, ADOPTERS.md, CONTRIBUTING.md,
 // STATUS.md and the READMEs of bin/, config/, corpus/, results/, scripts/ and
 // src/ link only to files and folders of a clean checkout, as do REPORT.md and
-// BENCHMARK-RESULTS.md.
+// BENCHMARK-RESULTS.md, and that docs/README.md names each page and folder of
+// docs/, src/README.md each folder of src/ and config/README.md each file of
+// config/, and none of the three names one that is not there.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
@@ -903,6 +905,163 @@ test('results/README.md gives the run folder name each entry of results/ has, an
     }
   }
   assert.deepEqual(problems, [], `results/ is out of step with ${RESULTS_PAGE}:\n${problems.join('\n')}`);
+});
+
+// docs/README.md, src/README.md and config/README.md each say what their
+// folder holds. What a page presents as a name of its folder is said at its
+// reader below; another bare name in backticks, such as `pinned/` or
+// `package.json`, may be of another folder, so it is not read as one. The
+// listing of a folder leaves out the page itself and names that start with a
+// dot, which an editor or the system may leave in a checkout; a folder has a
+// slash after its name.
+const folderEntries = (folder) =>
+  readdirSync(join(repo, folder), { withFileTypes: true })
+    .filter((entry) => !entry.name.startsWith('.') && entry.name !== 'README.md')
+    .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+    .sort();
+// The first cell of each row of the tables whose first column is one of
+// columns, without its link or its backticks.
+const firstCells = (text, ...columns) =>
+  tableRows(text)
+    .filter((table) => columns.includes(table.header[0]))
+    .flatMap((table) => table.rows.map(([first]) => first.replace(/^\[(.*)\]\(.*\)$/, '$1').replace(/^`(.*)`$/, '$1')));
+// The paths in the text that start with the folder, relative to it.
+const pathsUnder = (text, folder) =>
+  [...text.matchAll(new RegExp(`(?<![\\w./-])${folder}/([\\w./-]+)`, 'g'))].map(([, path]) => path.replace(/\.+$/, '')).filter(Boolean);
+
+// docs/README.md names a page, folder or other file of docs/ in the first cell
+// of a table whose first column is Page or Folder, as the target of a link, or
+// as a docs/ path such as `vhs docs/demo.tape`. Each page and folder directly
+// under docs/ is to be named; a file that is not a page, such as demo.tape,
+// need not be, but one the page names is to be there.
+const DOCS_PAGE = 'docs/README.md';
+const docsNamesOnPage = (text) => {
+  const linked = relativeLinkTargets(text)
+    .map((target) => posix.join('docs', target.replace(/[?#].*$/, '')))
+    .filter((path) => path.startsWith('docs/') && path !== 'docs/')
+    .map((path) => path.slice('docs/'.length));
+  return [...new Set([...firstCells(text, 'Page', 'Folder'), ...linked, ...pathsUnder(text, 'docs')])].sort();
+};
+
+test('docs/README.md names each page and folder of docs/, and no file or folder that docs/ does not hold', () => {
+  const page = [
+    'See [the README](../README.md), [k](../docs/k.md#l) and [m](https://example.com/docs/m.md).',
+    '',
+    '| Page | What it is |',
+    '|---|---|',
+    '| [a.md](a.md) | x, as [b](b.md#c) says; `n.md` is of another folder |',
+    '| [d.md](e.md) | y |',
+    '',
+    '| Folder | What it is |',
+    '|---|---|',
+    '| [f/](f/) | z, such as [f/g.json](f/g.json) |',
+    '',
+    '- [h.tape](h.tape): run `vhs docs/i.tape`, not `src/j.ts` or `docs/`.',
+  ].join('\n');
+  assert.deepEqual(docsNamesOnPage(page), ['a.md', 'b.md', 'd.md', 'e.md', 'f/', 'f/g.json', 'h.tape', 'i.tape', 'k.md']);
+
+  const entries = folderEntries('docs').filter((entry) => entry.endsWith('.md') || entry.endsWith('/'));
+  assert.ok(entries.length > 0, 'docs/ holds no page but README.md, and no folder');
+  const names = docsNamesOnPage(read(DOCS_PAGE));
+  assert.ok(names.length > 0, `${DOCS_PAGE} names no file of docs/; update this test with the wording`);
+  const failures = [
+    ...entries
+      .filter((entry) => !names.includes(entry) && !names.includes(entry.replace(/\/$/, '')))
+      .map((entry) => `docs/${entry} is in docs/ but ${DOCS_PAGE} does not name it; add a row for it to the | ${entry.endsWith('/') ? 'Folder' : 'Page'} | table`),
+    ...names
+      .filter((name) => !inCheckout(repo, `docs/${name}`, []))
+      .map((name) => `${DOCS_PAGE} names docs/${name}, but docs/ has no ${name.endsWith('/') ? 'folder' : 'file'} ${name}; remove or correct its entry`),
+  ];
+  assert.deepEqual(failures, [], failures.join('\n'));
+});
+
+// src/README.md names a folder of src/, with a slash after it, in the first
+// cell of a table whose first column is Entry or in a ## heading, and as the
+// first segment of a src/ path. A first segment with a dot in it, such as that
+// of src/index.ts, is a file, and the page is not held to the files of src/.
+const SRC_PAGE = 'src/README.md';
+const srcFoldersOnPage = (text) => {
+  const names = new Set(firstCells(text, 'Entry').filter((name) => name.endsWith('/')));
+  for (const [, name] of text.matchAll(/^##\s+`?([\w.-]+\/)`?\s*$/gm)) names.add(name);
+  for (const path of pathsUnder(text, 'src')) {
+    const [first] = path.split('/');
+    if (path.includes('/') || !first.includes('.')) names.add(`${first}/`);
+  }
+  return [...names].sort();
+};
+
+test('src/README.md names each folder of src/, and no folder that src/ does not hold', () => {
+  const page = [
+    '| Entry | Holds |',
+    '|---|---|',
+    '| `a/` | x, in the subfolder `g/` |',
+    '| `index.ts` | y |',
+    '',
+    '## b/',
+    '',
+    'Run `npx vitest run src/c/d/E-001`, or every `src/**/*.test.ts` of `src/` but those of src/e.',
+    'It reads `corpus/`, `src/index.ts` and [f](../docs/src/f.md).',
+    '',
+    '## index.ts',
+  ].join('\n');
+  assert.deepEqual(srcFoldersOnPage(page), ['a/', 'b/', 'c/', 'e/']);
+
+  const folders = folderEntries('src').filter((entry) => entry.endsWith('/'));
+  assert.ok(folders.length > 0, 'src/ holds no folder');
+  const names = srcFoldersOnPage(read(SRC_PAGE));
+  assert.ok(names.length > 0, `${SRC_PAGE} names no folder of src/; update this test with the wording`);
+  const failures = [
+    ...folders
+      .filter((folder) => !names.includes(folder))
+      .map((folder) => `src/${folder} is in src/ but ${SRC_PAGE} does not name it; add a row for it to the | Entry | table and a ## ${folder} section`),
+    ...names
+      .filter((name) => !folders.includes(name))
+      .map((name) => `${SRC_PAGE} names src/${name}, but src/ has no folder ${name}; remove or correct its row and section`),
+  ];
+  assert.deepEqual(failures, [], failures.join('\n'));
+});
+
+// config/README.md names a file of config/ in the first cell of a table whose
+// first column is File, in a ## heading that is a file name, or as a config/
+// path.
+const CONFIG_PAGE = 'config/README.md';
+const configNamesOnPage = (text) => {
+  const names = new Set([...firstCells(text, 'File'), ...pathsUnder(text, 'config')]);
+  for (const [, name] of text.matchAll(/^##\s+`?([\w-]+\.[\w.-]+)`?\s*$/gm)) names.add(name);
+  return [...names].sort();
+};
+
+test('config/README.md names each file of config/, and no file that config/ does not hold', () => {
+  const page = [
+    '| File | Holds |',
+    '|---|---|',
+    '| `a.yaml` | x |',
+    '',
+    '| Code | When |',
+    '|---|---|',
+    '| `0` | y |',
+    '',
+    '## b.ts',
+    '',
+    '## A change to it',
+    '',
+    'Read from config/c.yaml. Not in `config/`: `package.json`, `src/config/d.ts` and `vitest.config.ts`.',
+  ].join('\n');
+  assert.deepEqual(configNamesOnPage(page), ['a.yaml', 'b.ts', 'c.yaml']);
+
+  const files = folderEntries('config').filter((entry) => !entry.endsWith('/'));
+  assert.ok(files.length > 0, 'config/ holds no file but README.md');
+  const names = configNamesOnPage(read(CONFIG_PAGE));
+  assert.ok(names.length > 0, `${CONFIG_PAGE} names no file of config/; update this test with the wording`);
+  const failures = [
+    ...files
+      .filter((file) => !names.includes(file))
+      .map((file) => `config/${file} is in config/ but ${CONFIG_PAGE} does not name it; add a row for it to the | File | table and a ## ${file} section`),
+    ...names
+      .filter((name) => !files.includes(name))
+      .map((name) => `${CONFIG_PAGE} names config/${name}, but config/ has no file ${name}; remove or correct its row and section`),
+  ];
+  assert.deepEqual(failures, [], failures.join('\n'));
 });
 
 test('docs/adapters.md says a missing rebuff fails each scenario file at collection, and a missing typescript each scan', () => {
