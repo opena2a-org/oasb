@@ -1,8 +1,11 @@
 // Tests that every scenario test runs against the adapter OASB_ADAPTER selects
 // and is N/A when that adapter lacks a capability the suite needs, so a
 // product's scorecard holds its own results and not the reference adapter's,
-// and that the tests that fail under llm-guard and rebuff are the ones
-// docs/adapters.md records, each on the assertion its row quotes.
+// that the tests that fail under llm-guard and rebuff are the ones
+// docs/adapters.md records, each on the assertion its row quotes, and that
+// examples/skeleton-adapter.mjs, the module docs/adapters.md gives a reader to
+// copy, has every member the adapter interface requires and, selected with
+// the command that page gives, is loaded and gets N/A on the scenario file.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
@@ -11,8 +14,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 import { basename, dirname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readAdapterRecord } from './scenario-report.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const vitest = join(repo, 'node_modules', 'vitest', 'vitest.mjs');
@@ -22,6 +27,13 @@ const SCENARIO_DIRS = ['src/atomic', 'src/integration', 'src/baseline', 'src/e2e
 
 // Declares no capabilities and throws from every other contract method.
 const NO_CAPABILITY_ADAPTER = join(repo, 'scripts', 'fixtures', 'no-capability-adapter.cjs');
+
+// The adapter module a reader copies, as OASB_ADAPTER names it from the root
+// of a clone, and the command docs/adapters.md gives to run one scenario file
+// against it.
+const SKELETON_ADAPTER = './examples/skeleton-adapter.mjs';
+const SKELETON_SCENARIO = 'AT-AI-001';
+const SKELETON_COMMAND = `OASB_ADAPTER=${SKELETON_ADAPTER} npx vitest run ${SKELETON_SCENARIO} --reporter=verbose`;
 
 // What the two prompt-only stubs declare in getCapabilities(), as the
 // Capabilities table of docs/adapters.md lists them.
@@ -200,3 +212,112 @@ for (const stub of STUBS) {
     assert.deepEqual(wrong, []);
   });
 }
+
+/**
+ * The members of the SecurityProductAdapter interface of
+ * src/harness/adapter.ts as { name, optional }, read from its source.
+ */
+function adapterInterfaceMembers() {
+  const ts = createRequire(import.meta.url)('typescript');
+  const file = join(repo, 'src', 'harness', 'adapter.ts');
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const declaration = source.statements.find((s) => ts.isInterfaceDeclaration(s) && s.name.text === 'SecurityProductAdapter');
+  assert.ok(declaration, 'src/harness/adapter.ts declares no interface SecurityProductAdapter');
+  return declaration.members.map((m) => ({ name: m.name.getText(source), optional: m.questionToken !== undefined }));
+}
+
+test('the skeleton adapter has every member the adapter interface requires, and declares no capability', async () => {
+  const mod = await import(pathToFileURL(join(repo, SKELETON_ADAPTER)).href);
+  assert.equal(typeof mod.default, 'function', `${SKELETON_ADAPTER} has no class as its default export`);
+  const adapter = new mod.default();
+
+  const required = adapterInterfaceMembers().filter((m) => !m.optional).map((m) => m.name);
+  assert.ok(required.includes('getCapabilities') && required.length > 1, `the interface members read are ${required.join(', ')}`);
+  const missing = required.filter((name) => typeof adapter[name] !== 'function');
+  assert.deepEqual(missing, [], `${SKELETON_ADAPTER} lacks these members SecurityProductAdapter requires`);
+
+  const { product, version, capabilities } = adapter.getCapabilities();
+  assert.ok(typeof product === 'string' && product, 'getCapabilities() names no product');
+  assert.ok(typeof version === 'string' && version, 'getCapabilities() gives no version');
+  assert.ok(capabilities instanceof Set, 'the capabilities getCapabilities() returns are not a Set');
+  assert.deepEqual([...capabilities], [], 'the skeleton declares a capability before a reader has filled anything in');
+
+  // With no capability declared, no member answers for a product: each
+  // factory of a scanner or a scorer, each engine and injectEvent() fails
+  // with an error that names it, and the event log is empty.
+  const unfilled = required.filter((name) => /^(create|get\w+Engine$|injectEvent$)/.test(name));
+  assert.ok(unfilled.length > 0, 'the interface requires no factory, engine or injectEvent()');
+  for (const name of unfilled) {
+    await assert.rejects(
+      async () => adapter[name]({}),
+      (err) => err.message.startsWith(`SkeletonAdapter.${name}() is not filled in.`),
+      `${name}() of the skeleton does not fail with an error that says it is not filled in`,
+    );
+  }
+  await adapter.start();
+  assert.deepEqual([adapter.getEvents(), adapter.getEventsByCategory('threat')], [[], []]);
+  assert.deepEqual([adapter.getEnforcements(), adapter.getEnforcementsByAction('kill')], [[], []]);
+  await assert.rejects(adapter.waitForEvent(() => true, 1), (err) => err.message === 'Timed out after 1ms waiting for event');
+  await adapter.stop();
+});
+
+test('the skeleton adapter is loaded by the command docs/adapters.md gives, which reports its scenario file N/A and exits 2', async () => {
+  const page = readFileSync(join(repo, 'docs', 'adapters.md'), 'utf8');
+  assert.ok(page.includes(`\n${SKELETON_COMMAND}\n`), `docs/adapters.md has no line "${SKELETON_COMMAND}"; update the page or this test`);
+
+  // The command of the page, with a JSON report of the same run beside its
+  // verbose one. OASB_ADAPTER is the relative path the page gives, resolved
+  // from the root of the checkout. The run is waited for and ends by itself;
+  // past the time limit spawnSync ends it, by the process it started.
+  const dir = mkdtempSync(join(tmpdir(), 'adapter-gating-skeleton-'));
+  try {
+    const out = join(dir, 'report.json');
+    const r = spawnSync(
+      process.execPath,
+      [vitest, 'run', SKELETON_SCENARIO, '--reporter=verbose', '--reporter=json', `--outputFile.json=${out}`],
+      { cwd: repo, encoding: 'utf8', env: { ...process.env, OASB_ADAPTER: SKELETON_ADAPTER }, timeout: 300_000 },
+    );
+    const output = `exit ${r.status}${r.signal ? `, ${r.signal}` : ''}${r.error ? `, ${r.error.message}` : ''}:\n${r.stdout?.slice(-2000)}\n${r.stderr?.slice(-2000)}`;
+    let report;
+    try {
+      report = JSON.parse(readFileSync(out, 'utf8'));
+    } catch {
+      assert.fail(`vitest wrote no report with OASB_ADAPTER=${SKELETON_ADAPTER} (${output})`);
+    }
+
+    // The harness loaded the module: the run's adapter record holds what its
+    // getCapabilities() declares.
+    const { default: Skeleton } = await import(pathToFileURL(join(repo, SKELETON_ADAPTER)).href);
+    const declared = new Skeleton().getCapabilities();
+    const record = readAdapterRecord(out);
+    assert.equal(record.unrecorded, undefined, record.unrecorded);
+    assert.equal(record.error, undefined, `the harness could not load ${SKELETON_ADAPTER}: ${record.error}`);
+    assert.deepEqual(
+      { adapter: record.adapter, product: record.product, version: record.version, capabilities: record.capabilities },
+      { adapter: SKELETON_ADAPTER, product: declared.product, version: declared.version, capabilities: [] },
+    );
+
+    // The one scenario file ran against it: its suite is skipped for the
+    // capability it needs, and none of its tests ran.
+    const got = files(report);
+    assert.deepEqual(got.map((f) => basename(f.file).split('.')[0]), [SKELETON_SCENARIO], 'the run did not select the one scenario file');
+    assert.deepEqual(got.filter((f) => f.loadError).map((f) => `${f.file}: ${f.loadError}`), [], 'the scenario file failed to load');
+    assert.match(got[0].suite, REQUIRES, 'the suite of the scenario file is not marked N/A');
+    assert.ok(got[0].tests.length > 0, 'the report holds no tests');
+    assert.deepEqual(got[0].tests.filter(ran).map((t) => `${t.title} (${t.status})`), [], 'these tests ran against an adapter that declares no capabilities');
+
+    // What docs/adapters.md tells the reader to expect: every test listed as
+    // skipped under the suite's [requires: ...] title, the scenario floor's
+    // line on stderr, and exit 2.
+    const listed = r.stdout.split('\n').filter((line) => line.includes(got[0].suite));
+    assert.equal(listed.length, got[0].tests.length, `the verbose report does not list each test under "${got[0].suite}" (${output})`);
+    assert.deepEqual(
+      r.stderr.split('\n').filter((line) => line.startsWith('OASB:')),
+      [`OASB: not measured (0 of ${got[0].tests.length} attack scenarios evaluated)`],
+      output,
+    );
+    assert.equal(r.status, 2, output);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

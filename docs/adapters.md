@@ -1,8 +1,8 @@
 # Adapters
 
-The adapters the suite runs against, the surfaces each one declares, the
-tests that fail under llm-guard and rebuff, and where cross-product detection
-numbers come from. The
+The adapters the suite runs against, the surfaces each one declares, a
+skeleton to start your own adapter from, the tests that fail under llm-guard
+and rebuff, and where cross-product detection numbers come from. The
 [README](../README.md#evaluating-other-products) shows how to select an adapter
 with `OASB_ADAPTER`; the [test harness](test-harness.md) page lists the adapter
 files.
@@ -28,6 +28,18 @@ Each adapter declares its **capabilities** via `getCapabilities()`. Tests for a 
 | Pattern scanning | ✓ | ✓ | ✓ |
 | Process / network / filesystem monitoring | ✓ | N/A | N/A |
 | Anomaly detection, budget control, enforcement | ✓ | N/A | N/A |
+
+## A skeleton for your own adapter
+
+`examples/skeleton-adapter.mjs` is an adapter module to copy and fill in. It is in the repository and not in the npm package, so work from a clone. The file is an ES module whose default export is a class with every member `SecurityProductAdapter` requires. It imports nothing, and it declares no capability, because it implements none. Run one scenario file against it from the root of a clone, after `npm ci`:
+
+```bash
+OASB_ADAPTER=./examples/skeleton-adapter.mjs npx vitest run AT-AI-001 --reporter=verbose
+```
+
+Before you fill anything in, that run measures nothing, as [Capabilities](#capabilities) says of an adapter that declares no capabilities. vitest lists each test of AT-AI-001 as skipped, under a suite title that ends in `[requires: prompt-input-scanning]`, the capability the file needs. The run ends with `OASB: not measured (0 of <selected> attack scenarios evaluated)` on stderr, where `<selected>` is the number of tests in the file, and exits 2. Those lines show that the harness loaded your module: a path it cannot load fails the scenario file with an error instead.
+
+To have a surface measured, fill in the members the comments of the file name for its capability, then add the capability to the set `getCapabilities()` returns. For AT-AI-001 that is `createPromptScanner()` and `prompt-input-scanning`: the same command then runs the tests and reports each as passed or failed. Some of them expect the reference adapter's pattern ids, as the [next section](#tests-that-fail-under-llm-guard-and-rebuff) says of llm-guard and rebuff. A member that is not filled in throws an error that names it, so a test that reaches one fails. Declare a capability only when its members call your product. `scripts/adapter-gating.test.mjs` holds the skeleton to the interface and runs the command above against it.
 
 ## Tests that fail under llm-guard and rebuff
 
