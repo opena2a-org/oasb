@@ -743,26 +743,10 @@ function malformedAnchorAdvice(anchor, ids, where) {
   return `a heading's anchor has no %, so drop the % and link a heading in ${where}.`;
 }
 
-// What a link target is: 'page' for a file, 'other' for a directory, also
-// one whose name ends in .md, and null for a target that does not exist.
-// Each target is looked up once in a run, which changes no file: a page that
-// links one file from each of 40,000 lines made two system calls for each
-// line, over half of the processor time of the check on that page.
-const targetKinds = new Map();
-function targetKind(file) {
-  let kind = targetKinds.get(file);
-  if (kind === undefined) {
-    if (!existsSync(file)) kind = null;
-    else kind = statSync(file, { throwIfNoEntry: false })?.isFile() ? 'page' : 'other';
-    targetKinds.set(file, kind);
-  }
-  return kind;
-}
-
 // Whether a link target is a page: a file, and not a directory whose name
 // ends in .md. readPage says whether the check can read it.
 function isPage(file) {
-  return targetKind(file) === 'page';
+  return statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
 // The lines of a page a link leads to, read once, or null when the page
@@ -3815,7 +3799,7 @@ function checkLinks({ file: doc, prefix, lines }, linked) {
         continue;
       }
       const file = path ? resolve(dirname(doc), path) : doc;
-      if (targetKind(file) === null) {
+      if (!existsSync(file)) {
         fail(`${prefix}line ${n}: link target "${target}" does not exist.`);
         continue;
       }
