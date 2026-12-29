@@ -49,7 +49,7 @@ const TEST_ID = /^(AT-[A-Z]+-\d+|INT-\d+|BL-\d+|E2E-\d+)$/;
 
 const USAGE = 'usage: node scripts/check-owasp-mapping.mjs [path/to/repo]';
 
-function testFiles(dir) {
+export function testFiles(dir) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
