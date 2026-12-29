@@ -24,7 +24,8 @@
 // named as it gives a run folder, and that each run folder holds the files
 // it lists, and that the pages under docs/, ADOPTERS.md, CONTRIBUTING.md,
 // STATUS.md and the READMEs of bin/, config/, corpus/, results/, scripts/ and
-// src/ link only to files and folders of a clean checkout.
+// src/ link only to files and folders of a clean checkout, as do REPORT.md and
+// BENCHMARK-RESULTS.md.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
@@ -1235,7 +1236,7 @@ const relativeLinkTargets = (text) => {
   const shown = prose.join('\n').replace(/(?<!`)(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, 'code');
   return [
     ...shown.matchAll(/\]\(\s*(?:<([^>\n]*)>|((?:[^\s()]|\([^\s()]*\))+))/g),
-    ...shown.matchAll(/^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>\n]*)>|(\S+))/gm),
+    ...shown.matchAll(/^(?: {0,3}>)* {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>\n]*)>|(\S+))/gm),
   ]
     .map(([, angled, bare]) => angled ?? bare)
     .filter((target) => !target.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(target));
@@ -1266,6 +1267,15 @@ const inCheckout = (root, path, ignored) => {
   return !path.endsWith('/') || statSync(at).isDirectory();
 };
 
+// The dead links of a page's text, each as { target, path }: the target as the
+// page writes it, and the path it gives from root when the page is in folder.
+const deadLinks = (text, root = repo, folder = '.') => {
+  const ignored = ignoredNames();
+  return [...new Set(relativeLinkTargets(text))]
+    .map((target) => ({ target, path: posix.join(folder, target.replace(/[?#].*$/, '')) }))
+    .filter(({ path }) => !inCheckout(root, path, ignored));
+};
+
 // What is wrong with the links of the pages under root: each dead link that is
 // not in known, and each entry of known that is not a dead link of its page.
 const linkProblems = (root, pages, known) => {
@@ -1277,9 +1287,7 @@ const linkProblems = (root, pages, known) => {
       problems.push(`${page} is missing`);
       continue;
     }
-    for (const target of new Set(relativeLinkTargets(readFileSync(join(root, page), 'utf8')))) {
-      const path = posix.join(posix.dirname(page), target.replace(/[?#].*$/, ''));
-      if (inCheckout(root, path, ignored)) continue;
+    for (const { target, path } of deadLinks(readFileSync(join(root, page), 'utf8'), root, posix.dirname(page))) {
       dead.push({ page, target });
       if (!known.some((entry) => entry.page === page && entry.target === target)) {
         problems.push(`${page} links to ${target}, but a clean checkout has no file or folder ${path}`);
@@ -1313,10 +1321,11 @@ test('docs pages link only to paths that exist', () => {
     '```[t](t.md)``` is a code span',
     '',
     '[p]: ../p.md#q',
+    '> [v]: v.md',
     '[r]: https://example.com/r',
     '[^u]: A footnote',
   ].join('\n');
-  assert.deepEqual(relativeLinkTargets(sample), ['a.md', '../b/#c', 'd e.png', 'g(1).md?h', '../p.md#q']);
+  assert.deepEqual(relativeLinkTargets(sample), ['a.md', '../b/#c', 'd e.png', 'g(1).md?h', '../p.md#q', 'v.md']);
 
   // The check itself, on a page with one live and one dead link.
   const fixture = mkdtempSync(join(tmpdir(), 'oasb-doc-links-'));
@@ -1344,4 +1353,15 @@ test('docs pages link only to paths that exist', () => {
   assert.ok(docs.includes('docs/README.md') && docs.some((page) => page.split('/').length > 2), 'the pages under docs/ were not found at every depth');
   const problems = linkProblems(repo, [...docs, ...LINKED_PAGES], KNOWN_DEAD_LINKS);
   assert.deepEqual(problems, [], `a page is missing or links to a path that does not exist, or KNOWN_DEAD_LINKS is out of date:\n${problems.join('\n')}`);
+});
+
+test('REPORT.md and BENCHMARK-RESULTS.md link only to paths that exist', () => {
+  // The check itself, on a made-up page with one dead link.
+  const sample = 'A [live](docs/README.md?a#b), a [dead](docs/no-such-page.md#c), a [site](https://example.com) and an [anchor](#d).\n';
+  assert.deepEqual(deadLinks(sample), [{ target: 'docs/no-such-page.md#c', path: 'docs/no-such-page.md' }]);
+
+  const problems = ['REPORT.md', 'BENCHMARK-RESULTS.md'].flatMap((page) =>
+    deadLinks(read(page)).map(({ target, path }) => `${page} links to ${target}, but a clean checkout has no file or folder ${path}`),
+  );
+  assert.deepEqual(problems, [], `a page links to a path that does not exist:\n${problems.join('\n')}`);
 });
