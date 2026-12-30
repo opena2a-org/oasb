@@ -1,0 +1,13 @@
+# How to cite the Open Agent Security Benchmark, in Citation File Format
+# (https://citation-file-format.github.io/). It names no version, release
+# date or DOI: cite the release you measured with by the version of
+# @opena2a/oasb that npm installed, or by the commit of your checkout.
+cff-version: 1.2.0
+message: "If you publish results measured with this benchmark, please cite it as below, with the version or commit you ran."
+title: "Open Agent Security Benchmark (OASB)"
+type: software
+authors:
+  - name: OpenA2A
+repository-code: "https://github.com/opena2a-org/oasb"
+url: "https://oasb.ai"
+license: Apache-2.0

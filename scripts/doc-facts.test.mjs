@@ -27,7 +27,10 @@
 // src/ link only to files and folders of a clean checkout, as do REPORT.md and
 // BENCHMARK-RESULTS.md, and that docs/README.md names each page and folder of
 // docs/, src/README.md each folder of src/ and config/README.md each file of
-// config/, and none of the three names one that is not there.
+// config/, and none of the three names one that is not there, and that
+// CITATION.cff gives the title, clone address, website and licence the README
+// and package.json give, names an author, and states no version, release date
+// or DOI.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
@@ -1523,4 +1526,98 @@ test('REPORT.md and BENCHMARK-RESULTS.md link only to paths that exist', () => {
     deadLinks(read(page)).map(({ target, path }) => `${page} links to ${target}, but a clean checkout has no file or folder ${path}`),
   );
   assert.deepEqual(problems, [], `a page links to a path that does not exist:\n${problems.join('\n')}`);
+});
+
+// CITATION.cff is read as text, with no YAML parser: the file is flat but for
+// its list of authors, and a parser would be a dependency for one file. The
+// keys are those at the left margin with a value on their line; an author is
+// an item of the `authors:` list. `allKeys` holds every key at any depth, so
+// that a `doi` under an author or a `version` under a reference is seen too.
+function citationFacts(text) {
+  const scalar = (raw) => {
+    const value = raw.trim();
+    const quoted = value.match(/^"((?:[^"\\]|\\.)*)"/) ?? value.match(/^'((?:[^']|'')*)'/);
+    return quoted ? quoted[1] : value.replace(/\s+#.*$/, '');
+  };
+  const keys = new Map();
+  const allKeys = [];
+  const authors = [];
+  let list = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    const top = line.match(/^([A-Za-z][\w-]*):(?:\s+(.*))?$/);
+    if (top) {
+      list = top[1];
+      allKeys.push(top[1]);
+      if (top[2] !== undefined && !top[2].trim().startsWith('#')) keys.set(top[1], scalar(top[2]));
+      continue;
+    }
+    const nested = line.match(/^\s+(-\s+)?([A-Za-z][\w-]*):(?:\s+(.*))?$/);
+    if (!nested) continue;
+    allKeys.push(nested[2]);
+    if (list !== 'authors') continue;
+    if (nested[1]) authors.push({});
+    const author = authors.at(-1);
+    if (author && nested[3] !== undefined) author[nested[2]] = scalar(nested[3]);
+  }
+  return { keys, allKeys, authors };
+}
+
+test('CITATION.cff gives the title, clone address, website and licence the README and package.json give, names an author, and states no version, release date or DOI', () => {
+  // The reader itself, on a made-up file.
+  const sample = [
+    '# A comment',
+    'cff-version: 1.2.0',
+    'title: "A title: with a colon # and a hash"',
+    "message: 'Cite it'  # a comment",
+    'license: MIT # a comment',
+    'authors:',
+    '  - family-names: Doe',
+    '    given-names: "Jane"',
+    '    doi: 10.0000/made-up',
+    '  - name: An Organisation',
+    'references:',
+    '  - type: software',
+    '    version: 1.0.0',
+  ].join('\n');
+  const made = citationFacts(sample);
+  assert.deepEqual([...made.keys], [['cff-version', '1.2.0'], ['title', 'A title: with a colon # and a hash'], ['message', 'Cite it'], ['license', 'MIT']]);
+  assert.deepEqual(made.authors, [{ 'family-names': 'Doe', 'given-names': 'Jane', doi: '10.0000/made-up' }, { name: 'An Organisation' }]);
+  assert.deepEqual(made.allKeys.filter((key) => ['version', 'date-released', 'doi'].includes(key)), ['doi', 'version']);
+
+  assert.ok(existsSync(join(repo, 'CITATION.cff')), 'the repository has no CITATION.cff at its root');
+  const text = read('CITATION.cff');
+  const { keys, allKeys, authors } = citationFacts(text);
+
+  // The format line is the first line that is not a comment, written unquoted.
+  const first = text.split(/\r?\n/).find((line) => line.trim() && !line.trim().startsWith('#')) ?? '';
+  assert.match(first, /^cff-version: 1\.2\.0\s*$/, `CITATION.cff must start with the line "cff-version: 1.2.0", but starts with: ${first}`);
+
+  const readme = read('README.md');
+  const heading = readme.match(/^# (.+)$/m)?.[1].trim();
+  assert.ok(heading, 'README.md has no first heading');
+  assert.equal(keys.get('title'), heading, 'the title of CITATION.cff is not the first heading of README.md');
+
+  const pkg = JSON.parse(read('package.json'));
+  assert.ok(pkg.license, 'package.json declares no licence');
+  assert.equal(keys.get('license'), pkg.license, 'the licence of CITATION.cff is not the one package.json declares');
+
+  const clone = readme.match(/^git clone (\S+)/m)?.[1];
+  assert.ok(clone, 'README.md has no git clone command');
+  assert.equal(keys.get('repository-code'), clone.replace(/\.git$/, ''), 'the repository-code of CITATION.cff is not the address README.md clones, without .git');
+
+  const website = readme.match(/\[Website\]\((https?:\/\/[^)\s]+)\)/)?.[1];
+  assert.ok(website, 'README.md links no website');
+  assert.equal(keys.get('url'), website, 'the url of CITATION.cff is not the website README.md links');
+
+  assert.equal(keys.get('type'), 'software');
+  assert.ok(keys.get('message'), 'CITATION.cff has no message');
+
+  const named = authors.filter((author) => author.name || author['family-names'] || author['given-names']);
+  assert.ok(named.length >= 1, 'CITATION.cff names no author');
+  assert.equal(named.length, authors.length, 'an author of CITATION.cff has no name');
+
+  // A version, a release date or a DOI would be wrong after the next release.
+  const stale = allKeys.filter((key) => ['version', 'date-released', 'doi'].includes(key));
+  assert.deepEqual(stale, [], `CITATION.cff must not state ${stale.join(', ')}: it would go stale at a release`);
 });
