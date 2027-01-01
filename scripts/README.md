@@ -655,6 +655,9 @@ and `npm test` runs that first. Some of them start vitest themselves.
 its own: `no-capability-adapter.cjs`, an adapter that declares no
 capabilities, used by `adapter-gating.test.mjs`, `oasb-bin.test.mjs`,
 `scenario-floor.test.mjs` and `scenario-report.test.mjs`;
+`silent-anomaly-adapter.cjs` and `constant-alarm-anomaly-adapter.cjs`, control
+adapters that declare `anomaly-detection` and return 0 or 5.0 from `score()`,
+used by `adapter-gating.test.mjs`;
 `generate-report/vitest-report.json`, a vitest JSON report of ten tests, from
 which `scenario-report.test.mjs` has `generate-report.ts` write a scorecard; and
 `inconclusive-skip/`, a set of vitest test files that `check-test-counts.test.mjs`
