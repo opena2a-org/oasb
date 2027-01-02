@@ -40,11 +40,13 @@ const CPU_TIME = `data:text/javascript,${encodeURIComponent(
 // `unreadable` mode 000, run the check on it without the test count check.
 // With `cpuTime`, also give back as `cpuMs` the processor time in
 // milliseconds that the check's process used (CPU_TIME), NaN when it wrote
-// none. The wall time of the spawn also holds the time the process waited
-// for a processor, which grows with the load on the host; this does not,
-// but it grows as the processor that runs the process is slower
-// (CPU_RATIO).
-function check(body, pages = {}, unreadable = [], { cpuTime = false } = {}) {
+// none, as when `timeout`, in milliseconds, ended it, and as `signal` the
+// signal that ended it. The wall time of the spawn also holds the time the
+// process waited for a processor, which grows with the load on the host;
+// this does not, but it grows as the processor that runs the process is
+// slower. With `cpuTime`, `program` is the script that the process runs:
+// the check, unless a test gives a stand-in for it.
+function check(body, pages = {}, unreadable = [], { cpuTime = false, timeout, program = script } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'check-readme-'));
   try {
     mkdirSync(join(dir, 'docs'));
@@ -55,39 +57,76 @@ function check(body, pages = {}, unreadable = [], { cpuTime = false } = {}) {
     }
     for (const path of unreadable) chmodSync(join(dir, path), 0o000);
     writeFileSync(join(dir, 'README.md'), HEAD + body);
-    const args = [script, '--no-counts', join(dir, 'README.md')];
+    const args = ['--no-counts', join(dir, 'README.md')];
     if (!cpuTime) {
-      const r = runInThread(script, args.slice(1));
+      const r = runInThread(script, args);
       return { status: r.status, stderr: r.stderr };
     }
-    const r = spawnSync(process.execPath, ['--import', CPU_TIME, ...args], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+    const r = spawnSync(process.execPath, ['--import', CPU_TIME, program, ...args], { encoding: 'utf8', timeout, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
     const usec = r.output?.[3];
-    return { status: r.status, stderr: r.stderr, cpuMs: /^\d+$/.test(usec) ? Number(usec) / 1000 : NaN };
+    return { status: r.status, signal: r.signal, stderr: r.stderr, cpuMs: /^\d+$/.test(usec) ? Number(usec) / 1000 : NaN };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-// A timed test holds the processor time of the check on its input under
-// CPU_RATIO times the processor time of the check on the bare README, HEAD
-// alone with docs/guide.md as check('') writes them, run on the same host
-// just after it (assertCheckTime). A slower processor raises both. In a run
-// under taskpolicy -b, which starts a process at background priority, on
-// the slower cores of a Mac with Apple silicon, three of these tests went
-// over the fixed 2,000 ms they were held to before, at 2,085 to 2,286 ms.
-// On macOS arm64 with Node.js 26.12.1, in a run of the 21 tests, their 42
-// timed checks used 57 to 475 ms and the bare README 54 to 62 ms, each
-// check under 9 times the bare README run after it; in four runs under
-// taskpolicy -b, 133 to 2,223 ms and 115 to 285 ms, each check under 12
-// times. CPU_RATIO times 54 to 62 ms is 2.7 to 3.1 seconds, under each time
-// that the comments of these tests record for the behaviour each guards
-// against on the input it checks, the least of which is 3.3 seconds.
+// A timed test holds the growth of the check's processor time with its
+// input: it checks the same kind of page at two sizes, the size n that the
+// test names and 2n, and holds the time at 2n under GROWTH times the time
+// at n (assertCheckTime). A check that reads its input in linear time takes
+// about twice the time at twice the size, and less where the start of its
+// process is most of it; one whose time grows with the square of the size
+// takes about four times. Both times are of the same host, one just after
+// the other, so a slower or a busier one moves both and not their ratio.
+// Each is the least of TIMED_RUNS runs: what a run adds to the time its
+// work needs (a cold cache, a slower core) is above zero, so the least of
+// some runs is the closest to that time. The runs of the two sizes are made
+// in turn, so that what slows the host for a while slows runs of both.
+// These tests held the time at n under 50 times that of one run of the
+// check on the bare README, about 50 ms, which moved with the runner: on
+// ubuntu-latest with Node.js 20, 2,588 ms for the page of 50,000 list items
+// and 50,000 blank lines was 38 ms over 50 times a bare README of 51 ms.
+// The start of the process, those 50 ms, is in both times and pulls their
+// ratio towards 1, so the growth shows where the work at n is well over
+// it; the times that the comments of these tests record for the behaviour
+// each guards against are of 3.3 seconds and more at n.
+const GROWTH = 3;
+const TIMED_RUNS = 3;
+
+// Assert that the check of the page that `what` names takes under GROWTH
+// times the processor time at size 2n that it takes at size n.
+// `timed(size)` runs the check on the page of that size with cpuTime,
+// asserts what the test holds of its result, and gives it back.
+function assertCheckTime(n, timed, what) {
+  const least = new Map([[n, Infinity], [2 * n, Infinity]]);
+  for (let run = 0; run < TIMED_RUNS; run++) {
+    for (const size of least.keys()) {
+      const r = timed(size);
+      assert.ok(Number.isFinite(r.cpuMs), `the check wrote no processor time for ${what} at size ${size}`);
+      least.set(size, Math.min(least.get(size), r.cpuMs));
+    }
+  }
+  const [once, twice] = least.values();
+  assert.ok(
+    twice < GROWTH * once,
+    `${twice.toFixed(0)} ms of processor time for ${what} at size ${2 * n}, over ${GROWTH} times the ${once.toFixed(0)} ms at size ${n}`,
+  );
+}
+
+// One timed test keeps the bound that all of them had: the processor time
+// of the check on its input under CPU_RATIO times that of the check on the
+// bare README, HEAD alone with docs/guide.md as check('') writes them, run
+// on the same host just after it (assertCheckTimeOfBare). Its line of
+// backtick runs of lengths 1, 2, 3, ... holds about the square root of
+// twice its length in runs, and the behaviour it guards against read the
+// line once for each run, so its time grew with the length to the power
+// 1.5: 2.8 times at twice the length, which GROWTH lets pass.
 const CPU_RATIO = 50;
 
 // Assert that the check's process wrote its processor time, `r.cpuMs` of
 // check() with cpuTime, for the input that `what` names, and that it is
 // under CPU_RATIO times that of the check on the bare README, run here.
-function assertCheckTime(r, what) {
+function assertCheckTimeOfBare(r, what) {
   assert.ok(Number.isFinite(r.cpuMs), `the check wrote no processor time for ${what}`);
   const bare = check('', {}, [], { cpuTime: true });
   assert.equal(bare.status, 0, bare.stderr);
@@ -1409,12 +1448,14 @@ const unclosedRuns = (size) => {
 
 test(`a 1 MB line of backtick runs of different lengths, none of them closed, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
   // Each run was read to the end of the line for a run of its length: this
-  // line took 6.4 seconds.
+  // line took 6.4 seconds. A line of twice the length holds 1.4 times the
+  // runs, so that took 2.8 times as long, under GROWTH: this test holds the
+  // time of the line against the bare README's (assertCheckTimeOfBare).
   const line = unclosedRuns(1 << 20);
   const r = check(`${line}\n`, {}, [], { cpuTime: true });
   const what = `a line of ${line.length} characters`;
   assert.equal(r.status, 0, r.stderr);
-  assertCheckTime(r, what);
+  assertCheckTimeOfBare(r, what);
 });
 
 test('a backslash escapes only ASCII punctuation in a link destination, so a space after one ends it', () => {
@@ -1772,22 +1813,24 @@ test('an href is not read in the text of a <script>, <style>, <textarea>, <title
   }
 });
 
-test(`a line of 100,000 tags inside a <textarea> or <script>, which no end tag ends or one ends at the end of the line, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a line of 100,000 tags inside a <textarea> or <script>, which no end tag ends or one ends at the end of the line, is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // The end tag of the element is searched for with one searcher() of the
   // paragraph, so the line is not read again from each tag inside it. The
   // href after the </textarea> at the end of the last line is the only
   // one read on it.
-  const tags = '<a href="docs/nowhere.md">'.repeat(100000);
+  const tags = (n) => '<a href="docs/nowhere.md">'.repeat(n);
   for (const [line, failures] of [
-    [`x <textarea>${tags}`, 0],
-    [`x <script>${'<!-- --><a href="docs/nowhere.md">'.repeat(100000)}`, 0],
-    [`x <textarea>${tags}</textarea><a href="docs/nowhere.md">`, 1],
+    [(n) => `x <textarea>${tags(n)}`, 0],
+    [(n) => `x <script>${'<!-- --><a href="docs/nowhere.md">'.repeat(n)}`, 0],
+    [(n) => `x <textarea>${tags(n)}</textarea><a href="docs/nowhere.md">`, 1],
   ]) {
-    const r = check(`${line}\n`, {}, [], { cpuTime: true });
-    const what = `a line of ${line.length} characters`;
-    assert.equal(r.status, failures === 0 ? 0 : 1, r.stderr.slice(0, 500));
-    assert.equal((r.stderr.match(/link target "docs\/nowhere\.md" does not exist/g) ?? []).length, failures, r.stderr.slice(0, 500));
-    assertCheckTime(r, what);
+    const timed = (n) => {
+      const r = check(`${line(n)}\n`, {}, [], { cpuTime: true });
+      assert.equal(r.status, failures === 0 ? 0 : 1, r.stderr.slice(0, 500));
+      assert.equal((r.stderr.match(/link target "docs\/nowhere\.md" does not exist/g) ?? []).length, failures, r.stderr.slice(0, 500));
+      return r;
+    };
+    assertCheckTime(100000, timed, `a line of tags after ${JSON.stringify(line(0).slice(0, 12))}${failures === 0 ? '' : ' that an end tag ends'}`);
   }
 });
 
@@ -2134,24 +2177,28 @@ test('NAMED_REFERENCES holds 2,231 names, 106 of them without their ;', () => {
   assert.equal(NAMED_REFERENCES.has('period'), false);
 });
 
-test(`an href with 100,000 spaces at the start and the end of its value, or 200,000 inside it, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`an href with 100,000 spaces at the start and the end of its value, or 200,000 inside it, is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // The spaces at each end of the value are read in a loop: on Node.js
   // 26.12.0 a search for [\x01-\x20]+$ took 12.6 seconds over docs/guide.md,
   // 200,000 spaces and an x, as it went on from each space of the run to
   // the end of the run. Each value is read in a paragraph and on a line of
   // an HTML block; the first links to docs/guide.md, which exists.
-  const ends = ' '.repeat(100000);
-  for (const [value, status] of [[`${ends}docs/guide.md${ends}`, 0], [`docs/guide.md${' '.repeat(200000)}x`, 1]]) {
-    for (const body of [`x <a href="${value}">y</a>\n`, `<div><a href="${value}">y</a></div>\n`]) {
-      const r = check(body, {}, [], { cpuTime: true });
-      const what = `an href of ${value.length} characters after ${JSON.stringify(body.slice(0, 5))}`;
-      assert.equal(r.status, status, r.stderr.slice(0, 500));
-      assertCheckTime(r, what);
+  for (const [value, status, where] of [
+    [(n) => `${' '.repeat(n)}docs/guide.md${' '.repeat(n)}`, 0, 'at the ends of'],
+    [(n) => `docs/guide.md${' '.repeat(2 * n)}x`, 1, 'inside'],
+  ]) {
+    for (const body of [(n) => `x <a href="${value(n)}">y</a>\n`, (n) => `<div><a href="${value(n)}">y</a></div>\n`]) {
+      const timed = (n) => {
+        const r = check(body(n), {}, [], { cpuTime: true });
+        assert.equal(r.status, status, r.stderr.slice(0, 500));
+        return r;
+      };
+      assertCheckTime(100000, timed, `spaces ${where} an href after ${JSON.stringify(body(0).slice(0, 5))}`);
     }
   }
 });
 
-test(`a line of a tag of 50,000 attributes href=a, each after a no-break space, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a line of a tag of 50,000 attributes href=a, each after a no-break space, is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // A tag in a paragraph is tested for an href at each index that an h or
   // an H follows, as a line of an HTML block or of indented code was tested
   // at each index. An unquoted value runs on past a no-break space, so a test
@@ -2162,12 +2209,14 @@ test(`a line of a tag of 50,000 attributes href=a, each after a no-break space, 
   // exists; parse5 7.3.0 reads the first no-break space after it as the
   // first character of an attribute's name and the others as part of that
   // attribute's unquoted value.
-  const tag = `<a href="docs/guide.md"${' href=a'.repeat(50000)}>x</a>`;
-  for (const body of [`<div>\n${tag}\n</div>\n`, `    ${tag}\n`, `x ${tag}\n`]) {
-    const r = check(body, {}, [], { cpuTime: true });
-    const what = `a line of ${tag.length} characters after ${JSON.stringify(body.slice(0, 4))}`;
-    assert.equal(r.status, 0, r.stderr.slice(0, 500));
-    assertCheckTime(r, what);
+  const tag = (n) => `<a href="docs/guide.md"${' href=a'.repeat(n)}>x</a>`;
+  for (const body of [(n) => `<div>\n${tag(n)}\n</div>\n`, (n) => `    ${tag(n)}\n`, (n) => `x ${tag(n)}\n`]) {
+    const timed = (n) => {
+      const r = check(body(n), {}, [], { cpuTime: true });
+      assert.equal(r.status, 0, r.stderr.slice(0, 500));
+      return r;
+    };
+    assertCheckTime(50000, timed, `a tag of attributes href=a after ${JSON.stringify(body(0).slice(0, 4))}`);
   }
 });
 
@@ -3400,7 +3449,7 @@ test('a quoted href value of a paragraph that starts on or below a line that goe
   assert.equal(second.stderr.trim(), 'README: line 13: link target "docs/> guide.md" does not exist.');
 });
 
-test(`a paragraph that 100,000 list items and as many block quotes hold, each inside the one before, whose quoted href value runs on to the next line is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a paragraph that 100,000 list items and as many block quotes hold, each inside the one before, whose quoted href value runs on to the next line is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // paragraphLead() asks markdownItIndent() about each list item that a
   // block quote the line goes on with follows, and markdownItIndent() read
   // the line that opens the item from its start, over every holder before
@@ -3415,17 +3464,19 @@ test(`a paragraph that 100,000 list items and as many block quotes hold, each in
   // The bound is on the processor time of the check's process, not on the
   // wall time of its spawn, which also holds the time the process waits
   // for a processor on a loaded host.
-  const n = 100000;
   const pages = [
-    `${'- > '.repeat(n)}x <a href="docs/\n${'  > '.repeat(n)}guide.md">y</a>\n`,
-    `${'- > '.repeat(n)}a\n${'  > '.repeat(n)}x <a href="docs/\n${'  > '.repeat(n)}guide.md">y</a>\n`,
-    `${'- >\t'.repeat(n)}x <a href="docs/\n${'  >\t'.repeat(n)}guide.md">y</a>\n`,
+    (n) => `${'- > '.repeat(n)}x <a href="docs/\n${'  > '.repeat(n)}guide.md">y</a>\n`,
+    (n) => `${'- > '.repeat(n)}a\n${'  > '.repeat(n)}x <a href="docs/\n${'  > '.repeat(n)}guide.md">y</a>\n`,
+    (n) => `${'- >\t'.repeat(n)}x <a href="docs/\n${'  >\t'.repeat(n)}guide.md">y</a>\n`,
   ];
   pages.forEach((body, i) => {
-    const r = check(body, {}, [], { cpuTime: true });
-    const which = `page ${i + 1} of ${body.length} characters`;
-    assert.equal(r.status, 0, `${which}\n${r.stderr.slice(0, 500)}`);
-    assertCheckTime(r, which);
+    const which = `page ${i + 1} of list items and block quotes`;
+    const timed = (n) => {
+      const r = check(body(n), {}, [], { cpuTime: true });
+      assert.equal(r.status, 0, `${which}\n${r.stderr.slice(0, 500)}`);
+      return r;
+    };
+    assertCheckTime(100000, timed, which);
   });
 });
 
@@ -3461,7 +3512,7 @@ test("a quote in an attribute's name in an HTML block opens no quoted value, and
   }
 });
 
-test(`a page with a reference definition whose title or label runs on over 40,000 or 60,000 lines is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a page with a reference definition whose title or label runs on over 40,000 or 60,000 lines is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // markdown-it 14.1.0 reads a title, and a label, on over the lines after
   // it, up to the quote or the ] that closes it or to the end of its
   // paragraph, and the check reads them so.
@@ -3478,15 +3529,17 @@ test(`a page with a reference definition whose title or label runs on over 40,00
   // stayed between 0.89 and 1.04 seconds; before the check read these pages
   // in linear time, it used over 4 seconds of processor time on each of
   // them, in each of two runs.
-  for (const big of [
-    `# Big\n\n[a]: guide.md\n"t\n${'xxxxxxxxxxxxxxxxxx\n'.repeat(60000)}`,
-    `# Big\n\n[a]: guide.md\n    "t\n${'[b]: guide.md\n'.repeat(40000)}`,
-    `# Big\n\n[a\n${'xxxxxxxxxxxxxxxxxx\n'.repeat(60000)}]: guide.md\n`,
+  for (const [big, lines] of [
+    [(n) => `# Big\n\n[a]: guide.md\n"t\n${'xxxxxxxxxxxxxxxxxx\n'.repeat(n)}`, 60000],
+    [(n) => `# Big\n\n[a]: guide.md\n    "t\n${'[b]: guide.md\n'.repeat(n)}`, 40000],
+    [(n) => `# Big\n\n[a\n${'xxxxxxxxxxxxxxxxxx\n'.repeat(n)}]: guide.md\n`, 60000],
   ]) {
-    const r = check('See [the big page](docs/big.md).\n', { 'docs/big.md': big }, [], { cpuTime: true });
-    const start = JSON.stringify(big.slice(0, 24));
-    assert.equal(r.status, 0, r.stderr.slice(0, 500));
-    assertCheckTime(r, `a page that starts ${start}`);
+    const timed = (n) => {
+      const r = check('See [the big page](docs/big.md).\n', { 'docs/big.md': big(n) }, [], { cpuTime: true });
+      assert.equal(r.status, 0, r.stderr.slice(0, 500));
+      return r;
+    };
+    assertCheckTime(lines, timed, `a page that starts ${JSON.stringify(big(1).slice(0, 24))}`);
   }
 });
 
@@ -3516,16 +3569,20 @@ test('a carriage return with no line feed after it ends a line', () => {
   }
 });
 
-test(`a 1 MB line of text and then 4,000 images, each with a tag whose unquoted href runs on into the " after its description, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a 1 MB line of text and then 4,000 images, each with a tag whose unquoted href runs on into the " after its description, is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // Read in a copy of the line up to that " for each image, the check ran
   // out of memory on this line on Node.js 26.12.0.
   const unit = "![<b x=\"y\"> <? > <a x=' ?> ' href=docs/guide.md](docs/guide.md) ";
-  const line = 'abc '.repeat((1 << 20) / 4) + unit.repeat(4000);
-  const r = check(`${line}\n`, {}, [], { cpuTime: true });
-  const what = `a line of ${line.length} characters`;
-  assert.equal(r.status, 1);
-  assert.equal(r.stderr.trim().split('\n').length, 4000);
-  assertCheckTime(r, what);
+  // The size is the number of images; the text before them grows with it,
+  // 1 MB to 4,000 images, as the copies were of the text for each image.
+  const timed = (images) => {
+    const line = 'abc '.repeat(((1 << 20) / 4) * (images / 4000)) + unit.repeat(images);
+    const r = check(`${line}\n`, {}, [], { cpuTime: true });
+    assert.equal(r.status, 1);
+    assert.equal(r.stderr.trim().split('\n').length, images);
+    return r;
+  };
+  assertCheckTime(4000, timed, 'a line of text and then images');
 });
 
 test('a list of failures longer than a pipe holds reaches a reader that waits before it reads, whole', async () => {
@@ -3557,16 +3614,17 @@ test('a list of failures longer than a pipe holds reaches a reader that waits be
   }
 });
 
-test(`a 1 MB line of comment, processing instruction, CDATA and declaration openings that nothing closes is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a 1 MB line of comment, processing instruction, CDATA and declaration openings that nothing closes is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // Searched for from each opening, as a regular expression per opening
   // searches, the end of each one is read to the end of the line; on such a
   // line that did not finish in 20 seconds.
   const unit = '<!--<?<![CDATA[<!A';
-  const line = unit.repeat(Math.ceil((1 << 20) / unit.length));
-  const r = check(`${line}\n`, {}, [], { cpuTime: true });
-  const what = `a line of ${line.length} characters`;
-  assert.equal(r.status, 0, r.stderr);
-  assertCheckTime(r, what);
+  const timed = (size) => {
+    const r = check(`${unit.repeat(Math.ceil(size / unit.length))}\n`, {}, [], { cpuTime: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r;
+  };
+  assertCheckTime(1 << 20, timed, 'a line of openings that nothing closes');
 });
 
 test('link text may wrap onto the next line of its paragraph, but not into another block', () => {
@@ -3998,68 +4056,127 @@ test('an inline link indented 4 or more columns after a | line that is paragraph
   }
 });
 
-test(`a line of ***, --- or ___ and 100,000 spaces or tabs before text is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a line of ***, --- or ___ and 100,000 spaces or tabs before text is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // The spaces and tabs could be split between the last mark and a [ \t]*
   // after the marks in every way: these three lines took 12.9 seconds.
-  const lines = ['***' + ' '.repeat(100000) + 'x', '---' + '\t'.repeat(100000) + 'x', '___' + '\t'.repeat(100000) + 'x'];
-  const r = check(`${lines.join('\n\n')}\n`, {}, [], { cpuTime: true });
-  const what = `three lines of ${lines[0].length} characters`;
-  assert.equal(r.status, 0, r.stderr);
-  assertCheckTime(r, what);
+  const timed = (n) => {
+    const lines = ['***' + ' '.repeat(n) + 'x', '---' + '\t'.repeat(n) + 'x', '___' + '\t'.repeat(n) + 'x'];
+    const r = check(`${lines.join('\n\n')}\n`, {}, [], { cpuTime: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r;
+  };
+  assertCheckTime(100000, timed, 'three lines of marks and spaces or tabs');
 });
 
-test(`an ATX heading, in a block quote or a list item too, or a fence whose info string holds a #, with 100,000 spaces or tabs before text is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`an ATX heading, in a block quote or a list item too, or a fence whose info string holds a #, with 100,000 spaces or tabs before text is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // The #s that close a heading were searched for from each space or tab of
   // a run that no #s follow, on to the end of the run: these five lines
   // took 24.7 seconds.
-  const lines = ['## a' + ' '.repeat(100000) + 'b', '> ## a' + '\t'.repeat(100000) + 'b', '- # a' + ' '.repeat(100000) + 'b', '## a' + '\t'.repeat(100000) + 'b ##', '```js' + ' '.repeat(100000) + '#b\n```'];
-  const r = check(`${lines.join('\n\n')}\n`, {}, [], { cpuTime: true });
-  const what = `five lines of ${lines[0].length} characters`;
-  assert.equal(r.status, 0, r.stderr);
-  assertCheckTime(r, what);
+  const timed = (n) => {
+    const lines = ['## a' + ' '.repeat(n) + 'b', '> ## a' + '\t'.repeat(n) + 'b', '- # a' + ' '.repeat(n) + 'b', '## a' + '\t'.repeat(n) + 'b ##', '```js' + ' '.repeat(n) + '#b\n```'];
+    const r = check(`${lines.join('\n\n')}\n`, {}, [], { cpuTime: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r;
+  };
+  assertCheckTime(100000, timed, 'five lines of a heading or a fence and spaces or tabs');
 });
 
-test(`a line of 50,000 list markers before text is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a line of 50,000 list markers before text is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // A thematic break was tried at each list marker and read to the end of
   // the line before it failed: these four lines took 41.5 seconds.
-  const lines = ['- '.repeat(50000) + 'x', '* '.repeat(50000) + 'x', '-\t'.repeat(50000) + 'x', '- '.repeat(50000) + 'x - - -'];
-  const r = check(`${lines.join('\n\n')}\n`, {}, [], { cpuTime: true });
-  const what = `four lines of ${lines[0].length} characters`;
-  assert.equal(r.status, 0, r.stderr);
-  assertCheckTime(r, what);
+  const timed = (n) => {
+    const lines = ['- '.repeat(n) + 'x', '* '.repeat(n) + 'x', '-\t'.repeat(n) + 'x', '- '.repeat(n) + 'x - - -'];
+    const r = check(`${lines.join('\n\n')}\n`, {}, [], { cpuTime: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r;
+  };
+  assertCheckTime(50000, timed, 'four lines of list markers');
 });
 
-test(`a page that opens 50,000 list items and then holds 50,000 blank lines, or lines of a lone >, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a page that opens 50,000 list items and then holds 50,000 blank lines, or lines of a lone >, is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // Each such line went on with the list items one at a time, and the list
   // of them was copied for each line: these two pages took 14.5 seconds.
-  const n = 50000;
-  const deep = ' '.repeat(2 * n);
-  const pages = {
-    'docs/blank.md': `${'+ '.repeat(n)}x\n${'\n'.repeat(n)}${deep}[a\n${deep}b](nowhere.md)\n`,
-    'docs/quoted.md': `> ${'+ '.repeat(n)}x\n${'>\n'.repeat(n)}> ${deep}[a\n> ${deep}b](nowhere.md)\n`,
+  const timed = (n) => {
+    const deep = ' '.repeat(2 * n);
+    const pages = {
+      'docs/blank.md': `${'+ '.repeat(n)}x\n${'\n'.repeat(n)}${deep}[a\n${deep}b](nowhere.md)\n`,
+      'docs/quoted.md': `> ${'+ '.repeat(n)}x\n${'>\n'.repeat(n)}> ${deep}[a\n> ${deep}b](nowhere.md)\n`,
+    };
+    const r = check('[blank](docs/blank.md) and [quoted](docs/quoted.md)\n', pages, [], { cpuTime: true });
+    // Those lines go on with every list item, so the line after them that
+    // is indented into the innermost one is paragraph text, and its link
+    // text wraps onto the next line.
+    assert.equal(r.status, 1);
+    assert.deepEqual(r.stderr.trim().split('\n'), [
+      `README: docs/blank.md line ${n + 3}: link target "nowhere.md" does not exist.`,
+      `README: docs/quoted.md line ${n + 3}: link target "nowhere.md" does not exist.`,
+    ]);
+    return r;
   };
-  const r = check('[blank](docs/blank.md) and [quoted](docs/quoted.md)\n', pages, [], { cpuTime: true });
-  // Those lines go on with every list item, so the line after them that is
-  // indented into the innermost one is paragraph text, and its link text
-  // wraps onto the next line.
-  assert.equal(r.status, 1);
-  assert.deepEqual(r.stderr.trim().split('\n'), [
-    `README: docs/blank.md line ${n + 3}: link target "nowhere.md" does not exist.`,
-    `README: docs/quoted.md line ${n + 3}: link target "nowhere.md" does not exist.`,
-  ]);
-  assertCheckTime(r, `two pages of ${n + 3} lines`);
+  assertCheckTime(50000, timed, 'two pages of list items and then blank lines or lines of a lone >');
 });
 
-test(`a line that goes on with 50,000 list items through 100,000 spaces or 50,000 tabs is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`assertCheckTime fails a stand-in for the check whose time grows with the square of its page, and passes one whose time grows with the page`, () => {
+  // What the timed tests guard against, done on purpose by a program that
+  // stands in for the check here and nowhere else: on a page that opens n
+  // list items and then holds n blank lines, the first stand-in goes on
+  // with the list items one at a time for each blank line, n times n
+  // steps, which is 4 times the steps at 2n; the second takes 25,000 steps
+  // for each blank line, as the first does at the n of this test, which is
+  // twice the steps at 2n. At 25,000 the steps take some five times the
+  // start of the process, so the time at 2n is near 4 and near 2 times the
+  // time at n: on macOS arm64 with Node.js 26.13.1, in two runs, 3,153 and
+  // 2,749 ms to 871 and 801 ms, 3.6 and 3.4 times, for the first stand-in
+  // and 1,420 and 1,359 ms to 802 and 728 ms, 1.8 and 1.9 times, for the
+  // second.
+  const standIn = (steps) => `
+    import { readFileSync } from 'node:fs';
+    const lines = readFileSync(process.argv.at(-1), 'utf8').split('\\n');
+    const items = new Uint32Array(lines.find((line) => line.startsWith('+ ')).length / 2).fill(2);
+    let columns = 0;
+    for (const line of lines.slice(lines.findIndex((line) => line.startsWith('+ ')))) {
+      if (line === '') for (let item = 0; item < ${steps}; item++) columns += items[item % items.length];
+    }
+    process.exitCode = columns > 0 ? 0 : 1;
+  `;
+  const dir = mkdtempSync(join(tmpdir(), 'check-readme-'));
+  try {
+    const timed = (program) => (n) => {
+      const r = check(`${'+ '.repeat(n)}x\n${'\n'.repeat(n)}`, {}, [], { cpuTime: true, program });
+      assert.equal(r.status, 0, r.stderr);
+      return r;
+    };
+    const square = join(dir, 'square.mjs');
+    writeFileSync(square, standIn('items.length'));
+    assert.throws(
+      () => assertCheckTime(25000, timed(square), 'the stand-in of n times n steps'),
+      (error) => {
+        assert.ok(error instanceof assert.AssertionError, String(error));
+        assert.match(error.message, new RegExp(`^\\d+ ms of processor time for the stand-in of n times n steps at size 50000, over ${GROWTH} times the \\d+ ms at size 25000$`));
+        return true;
+      },
+    );
+    const linear = join(dir, 'linear.mjs');
+    writeFileSync(linear, standIn('25000'));
+    assertCheckTime(25000, timed(linear), 'the stand-in of 25,000 steps a line');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test(`a line that goes on with 50,000 list items through 100,000 spaces or 50,000 tabs is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // The spaces and tabs before the text were read again for each list item
   // that the line went on with: these two pairs of lines took 15.7 seconds.
-  const pairs = ['+ '.repeat(50000) + 'x\n' + ' '.repeat(100000) + 'y', '-\t'.repeat(50000) + 'x\n' + '\t'.repeat(50000) + 'y'];
-  const r = check(`${pairs.join('\n\n')}\n`, {}, [], { cpuTime: true });
-  assert.equal(r.status, 0, r.stderr);
-  assertCheckTime(r, 'two pairs of lines');
+  const timed = (n) => {
+    const pairs = ['+ '.repeat(n) + 'x\n' + ' '.repeat(2 * n) + 'y', '-\t'.repeat(n) + 'x\n' + '\t'.repeat(n) + 'y'];
+    const r = check(`${pairs.join('\n\n')}\n`, {}, [], { cpuTime: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r;
+  };
+  assertCheckTime(50000, timed, 'two pairs of lines');
 });
 
-test(`a page that opens 100,000 list items, or block quotes, and then holds 100,000 lines of a lone | is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a page that opens 100,000 list items, or block quotes, and then holds 100,000 lines of a lone | is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // Each | line goes on with the paragraph lazily, and the next line holds
   // only the characters of a delimiter row, so tableHeader() read it with
   // a copy of the list of containers, made for each such line: these two
@@ -4073,14 +4190,16 @@ test(`a page that opens 100,000 list items, or block quotes, and then holds 100,
   // while the processor time stayed between 0.80 and 0.95 seconds; before
   // the check read these pages in linear time, it used 9.6 and 17.7 seconds
   // of processor time on them, in two spawns made one at a time.
-  const n = 100000;
-  const pages = {
-    'docs/items.md': `${'+ '.repeat(n)}x\n${'|\n'.repeat(n)}`,
-    'docs/quoted.md': `${'> '.repeat(n)}x\n${'|\n'.repeat(n)}`,
+  const timed = (n) => {
+    const pages = {
+      'docs/items.md': `${'+ '.repeat(n)}x\n${'|\n'.repeat(n)}`,
+      'docs/quoted.md': `${'> '.repeat(n)}x\n${'|\n'.repeat(n)}`,
+    };
+    const r = check('[items](docs/items.md) and [quoted](docs/quoted.md)\n', pages, [], { cpuTime: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r;
   };
-  const r = check('[items](docs/items.md) and [quoted](docs/quoted.md)\n', pages, [], { cpuTime: true });
-  assert.equal(r.status, 0, r.stderr);
-  assertCheckTime(r, `two pages of ${n + 1} lines`);
+  assertCheckTime(100000, timed, 'two pages of list items or block quotes and then lines of a lone |');
 });
 
 test('a code span may run on to a later line of its paragraph, and a [ or a link inside it is not read', () => {
@@ -5299,17 +5418,18 @@ test('an href between backticks on a line of an HTML block is a link, as a backt
   assert.equal(dated.status, 0, dated.stderr);
 });
 
-test(`a line of an HTML block of 50,000 tag starts that no > follows is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a line of an HTML block of 50,000 tag starts that no > follows is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // Each < was read on to the end of the line for an href, so the time grew
   // with the square of the line's length: the page with the line of <a took
   // 17.8 seconds to check.
   const see = 'See the [README](../README.md) for the current figures.';
   for (const unit of ['<a', '<a b="', '<textarea ']) {
-    const line = unit.repeat(50000);
-    const r = check(DATED_LINK, datedPage(`As of 2026-06-03.\n\n<div>\n${line}\n</div>\n\n${see}\n`), [], { cpuTime: true });
-    const what = `a line of ${line.length} characters of ${unit}`;
-    assert.equal(r.status, 0, r.stderr);
-    assertCheckTime(r, what);
+    const timed = (n) => {
+      const r = check(DATED_LINK, datedPage(`As of 2026-06-03.\n\n<div>\n${unit.repeat(n)}\n</div>\n\n${see}\n`), [], { cpuTime: true });
+      assert.equal(r.status, 0, r.stderr);
+      return r;
+    };
+    assertCheckTime(50000, timed, `a line of ${unit}`);
   }
   // A tag that no > ends reads on past the other < on the line to an href,
   // and a tag that a > ends holds no href after it.
@@ -5320,33 +5440,40 @@ test(`a line of an HTML block of 50,000 tag starts that no > follows is checked 
   assert.equal(ended.status, 0, ended.stderr);
 });
 
-test(`a line of a tag whose attributes hold no-break spaces is checked, in a code block and at the start of a paragraph, in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a line of a tag whose attributes hold no-break spaces is checked, in a code block and at the start of a paragraph, in under ${GROWTH} times the processor time at twice the size`, () => {
   // A no-break space matched both the white space between attributes and an
   // unquoted value in the pattern that read a tag alone on a line, which
   // tried every way such a line splits into attributes: in a code block,
-  // the line of 28 of them and >x took 15.5 seconds to check.
-  const line = (end) => `<a${' e=c d'.repeat(28)}${end}`;
-  for (const body of [`\`\`\`text\n${line('>x')}\n\`\`\`\n`, `\`\`\`text\n${line('!')}\n\`\`\`\n`, `${line('>x')}\n`]) {
-    const r = check(body, {}, [], { cpuTime: true });
-    assert.equal(r.status, 0, r.stderr);
-    assertCheckTime(r, JSON.stringify(body));
+  // the line of 28 of them and >x took 15.5 seconds to check. That time
+  // doubled with each attribute more, so the line of 56 of them is checked
+  // with a time limit.
+  const line = (n, end) => `<a${' e=c d'.repeat(n)}${end}`;
+  for (const body of [(n) => `\`\`\`text\n${line(n, '>x')}\n\`\`\`\n`, (n) => `\`\`\`text\n${line(n, '!')}\n\`\`\`\n`, (n) => `${line(n, '>x')}\n`]) {
+    const timed = (n) => {
+      const r = check(body(n), {}, [], { cpuTime: true, timeout: 30_000 });
+      assert.equal(r.signal, null, `the check of ${n} attributes did not finish in 30 seconds`);
+      assert.equal(r.status, 0, r.stderr);
+      return r;
+    };
+    assertCheckTime(28, timed, JSON.stringify(body(1)));
   }
 });
 
-test(`a 4 MB line of a tag of 1,000,000 attributes in a code block is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a 4 MB line of a tag of 1,000,000 attributes in a code block is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // A pattern of the whole tag threw a RangeError (Maximum call stack size
   // exceeded) on such a line, with > or >x at its end, and the check exited
   // 1 with its stack.
   for (const end of ['>', '>x']) {
-    const line = `<a${' b=c'.repeat(1000000)}${end}`;
-    const r = check(`\`\`\`text\n${line}\n\`\`\`\n`, {}, [], { cpuTime: true });
-    const what = `a line of ${line.length} characters ending in ${end}`;
-    assert.equal(r.status, 0, r.stderr);
-    assertCheckTime(r, what);
+    const timed = (n) => {
+      const r = check(`\`\`\`text\n<a${' b=c'.repeat(n)}${end}\n\`\`\`\n`, {}, [], { cpuTime: true });
+      assert.equal(r.status, 0, r.stderr);
+      return r;
+    };
+    assertCheckTime(1000000, timed, `a line of a tag of attributes ending in ${end}`);
   }
 });
 
-test(`a 3.9 MB line of a tag of 987,000 attributes outside a code block is checked in under ${CPU_RATIO} times the processor time of the bare README, also above a dated page's first H2`, () => {
+test(`a 3.9 MB line of a tag of 987,000 attributes outside a code block is checked in under ${GROWTH} times the processor time at twice the size, also above a dated page's first H2`, () => {
   // The inline reader read a tag with one pattern of the whole tag, which
   // threw a RangeError (Maximum call stack size exceeded) on such a line,
   // with or without a > at its end, and the check exited 1 with its stack;
@@ -5362,39 +5489,34 @@ test(`a 3.9 MB line of a tag of 987,000 attributes outside a code block is check
   // and 1,556 ms.
   const see = 'See the [README](../README.md) for the current figures.';
   for (const end of ['', '>']) {
-    const line = `<a ${'b=c '.repeat(987000)}${end}`;
-    for (const [body, pages] of [
-      [`${line}\n`, {}],
-      [DATED_LINK, datedPage(`As of 2026-06-03.\n${line}\nx\n\n${see}\n`)],
+    const line = (n) => `<a ${'b=c '.repeat(n)}${end}`;
+    for (const [body, pages, where] of [
+      [(n) => `${line(n)}\n`, () => ({}), ''],
+      [() => DATED_LINK, (n) => datedPage(`As of 2026-06-03.\n${line(n)}\nx\n\n${see}\n`), ' on a dated page'],
     ]) {
-      const r = check(body, pages, [], { cpuTime: true });
-      const what = `a line of ${line.length} characters${body === DATED_LINK ? ' on a dated page' : ''}`;
-      assert.equal(r.status, 0, r.stderr);
-      assertCheckTime(r, what);
+      const timed = (n) => {
+        const r = check(body(n), pages(n), [], { cpuTime: true });
+        assert.equal(r.status, 0, r.stderr);
+        return r;
+      };
+      assertCheckTime(987000, timed, `a line of a tag of attributes${end && ` ending in ${end}`}${where}`);
     }
   }
 });
 
-test(`a paragraph line of a tag whose attributes hold no-break spaces, and that no > ends, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a paragraph line of a tag whose attributes hold no-break spaces, and that no > ends, is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // The inline reader's pattern of the whole tag tried every way such a line
   // splits into attributes before it failed: with <a, 24 attributes e=c, a
   // no-break space and d, and !, the check took 8.2 seconds, and with 28 of
   // them it had not finished after 60 seconds; so it is run here with a
-  // time limit.
-  const dir = mkdtempSync(join(tmpdir(), 'check-readme-'));
-  try {
-    writeFileSync(join(dir, 'README.md'), `${HEAD}<a${' e=c d'.repeat(28)}!\n`);
-    // As check() with cpuTime, with the time limit: the check's process
-    // writes the processor time it used to file descriptor 3 (CPU_TIME).
-    const r = spawnSync(process.execPath, ['--import', CPU_TIME, script, '--no-counts', join(dir, 'README.md')], { encoding: 'utf8', timeout: 30_000, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
-    const usec = r.output?.[3];
-    const cpuMs = /^\d+$/.test(usec) ? Number(usec) / 1000 : NaN;
-    assert.equal(r.signal, null, 'the check did not finish in 30 seconds');
+  // time limit, with 28 of them and with 56.
+  const timed = (n) => {
+    const r = check(`<a${' e=c d'.repeat(n)}!\n`, {}, [], { cpuTime: true, timeout: 30_000 });
+    assert.equal(r.signal, null, `the check of ${n} attributes did not finish in 30 seconds`);
     assert.equal(r.status, 0, r.stderr);
-    assertCheckTime({ cpuMs }, 'a paragraph line of a tag that no > ends');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    return r;
+  };
+  assertCheckTime(28, timed, 'a paragraph line of a tag that no > ends');
 });
 
 test('a note and link on the lines after the line that ends an HTML block are read with the code spans of their paragraph', () => {
@@ -5682,21 +5804,25 @@ test('a comment, <script> or <style> that a </textarea> end tag inside a comment
   }
 });
 
-test(`a line of 10,000 comment starts, or 4,000 lines of one, that nothing below ends, in a paragraph that a <script> left open after a </textarea> hides, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a line of 10,000 comment starts, or 4,000 lines of one, that nothing below ends, in a paragraph that a <script> left open after a </textarea> hides, is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // The end of a comment that runs on to a later line was looked for in the
   // rest of the paragraph from each start on the line, so the time grew
   // with the starts times the length of the lines below: the first page
   // took 17.6 seconds to check, the second 3.3 seconds.
   const see = 'See the [README](../README.md) for the current figures.';
-  for (const intro of [
-    `Hello <textarea><!-- </textarea><script> -->\nx ${'<!-- '.repeat(10000)}\n${'a-- '.repeat(125000)}\nAs of 2026-06-03.\n\n${see}\n`,
-    `Hello <textarea><!-- </textarea><script> -->\n${'x <!--\n'.repeat(4000)}${'a-- '.repeat(50000)}\nAs of 2026-06-03.\n\n${see}\n`,
+  // The size is the number of comment starts; the text below them grows
+  // with it, 12.5 times a-- and a space to each start.
+  for (const [intro, starts, what] of [
+    [(n) => `Hello <textarea><!-- </textarea><script> -->\nx ${'<!-- '.repeat(n)}\n${'a-- '.repeat(12.5 * n)}\nAs of 2026-06-03.\n\n${see}\n`, 10000, 'a line of comment starts'],
+    [(n) => `Hello <textarea><!-- </textarea><script> -->\n${'x <!--\n'.repeat(n)}${'a-- '.repeat(12.5 * n)}\nAs of 2026-06-03.\n\n${see}\n`, 4000, 'lines of a comment start'],
   ]) {
-    const r = check(DATED_LINK, datedPage(intro), [], { cpuTime: true });
-    const what = `a page of ${intro.length} characters`;
-    assert.equal(r.status, 1, r.stderr);
-    assert.match(r.stderr, DATED);
-    assertCheckTime(r, what);
+    const timed = (n) => {
+      const r = check(DATED_LINK, datedPage(intro(n)), [], { cpuTime: true });
+      assert.equal(r.status, 1, r.stderr);
+      assert.match(r.stderr, DATED);
+      return r;
+    };
+    assertCheckTime(starts, timed, what);
   }
 });
 
@@ -6984,16 +7110,19 @@ test('an inline link with a title in "", in \'\' or in (), or a destination or t
   assert.match(after.stderr, /^README: line 12: link target "docs\/nowhere\.md" does not exist\./m);
 });
 
-test(`a dated page with 80,000 tags open in an <svg> element and as many end tags that end none, or CDATA sections, is checked in under ${CPU_RATIO} times the processor time of the bare README`, () => {
+test(`a dated page with 80,000 tags open in an <svg> element and as many end tags that end none, or CDATA sections, is checked in under ${GROWTH} times the processor time at twice the size`, () => {
   // An end tag that ended no element read the names of all the elements
   // open in foreign content, and each CDATA section read those of the
   // <tspan> elements open above the <text> element, so the time grew with
   // the square of the number of tags.
   const see = 'See the [README](../README.md) for the current figures.\n';
-  for (const line of [`<svg>${'<g>'.repeat(80000)}${'</math>'.repeat(80000)}</svg>`, `<svg><text>${'<tspan>'.repeat(80000)}${'<![CDATA[]]>'.repeat(80000)}`]) {
-    const r = check(DATED_LINK, datedPage(`<div>\n${line}\n</div>\n\nAs of 2026-06-03. ${see}`), [], { cpuTime: true });
-    assert.equal(r.status, 0, r.stderr);
-    assertCheckTime(r, line.slice(0, 16));
+  for (const line of [(n) => `<svg>${'<g>'.repeat(n)}${'</math>'.repeat(n)}</svg>`, (n) => `<svg><text>${'<tspan>'.repeat(n)}${'<![CDATA[]]>'.repeat(n)}`]) {
+    const timed = (n) => {
+      const r = check(DATED_LINK, datedPage(`<div>\n${line(n)}\n</div>\n\nAs of 2026-06-03. ${see}`), [], { cpuTime: true });
+      assert.equal(r.status, 0, r.stderr);
+      return r;
+    };
+    assertCheckTime(80000, timed, line(1).slice(0, 16));
   }
 });
 
