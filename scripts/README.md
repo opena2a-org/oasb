@@ -36,8 +36,9 @@ with `npx tsx`, through the `tsx` devDependency.
   read the suite.
 - Writes: nothing.
 - Run by: `release-smoke.sh` (`npm run smoke`), with `--no-counts`.
-  `check-readme.test.mjs` in the test suite runs it on fixtures and, with
-  `--no-counts`, on the repository's own README.
+  `check-readme.test.mjs` and `check-readme-time.test.mjs` in the test suite
+  run it on fixtures, and the first also runs it, with `--no-counts`, on the
+  repository's own README.
 
 ### `check-test-counts.mjs`
 
@@ -661,11 +662,25 @@ written for, beyond those headers.
   waits. A check whose thread cannot start, throws before its handlers are
   set or ends without a result fails the caller at once, with the error; a
   check that keeps running is waited for two minutes.
-- How it is run: it has no command. `check-readme.test.mjs` imports it, to
-  run the check some 1,700 times in one process.
+- How it is run: it has no command. `check-readme-fixtures.mjs` and
+  `check-readme.test.mjs` import it, so that the tests of `check-readme.mjs`,
+  which run the check some 1,700 times, run it in the process of their test
+  file.
 - Reads and writes: nothing of its own.
-- Run by: the test files that import it. `check-in-thread.test.mjs` tests it
-  with planted checks.
+- Run by: the files that import it. `check-in-thread.test.mjs` tests it with
+  planted checks.
+
+### `check-readme-fixtures.mjs`
+
+- What it does: holds what both test files of `check-readme.mjs` need:
+  `check()`, which writes a README and the pages beside it to a temporary
+  directory and runs the check on it, in a thread or, to time it, in a
+  process of its own, and the dated page that tests of both give it.
+- How it is run: it has no command. `check-readme.test.mjs` and
+  `check-readme-time.test.mjs` import it.
+- Reads: nothing of its own.
+- Writes: only in the temporary directories, which it removes.
+- Run by: the test files that import it.
 
 ## Tests and fixtures
 

@@ -613,6 +613,10 @@ table row or a scenario file's header; or other, which says what it changes.
 - `npm run smoke` runs `npm run test:scripts` instead of a list of its own,
   which named two of the three test files in `scripts/` and left the
   changelog width test out.
+- The tests that time the README check are in a file of their own,
+  `scripts/check-readme-time.test.mjs`, which `npm run test:scripts` runs
+  beside the others, and one passes after one run of each size when the time
+  at twice the size is under 2.5 times the time at the size.
 - The drift guard in `npm run smoke` compares the test counts of the README in
   the fresh clone, the committed one. It read the README of the working tree
   the smoke was started from, so an uncommitted edit to it was what the smoke
