@@ -13,8 +13,11 @@
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 //
-// The first test that runs the report with --tarball packs the release
-// VENDOR.json pins from the npm registry. The report then runs on copies of
+// The first test that runs the report with --tarball takes the tarball of
+// the release VENDOR.json pins from pinnedTarball() of
+// scripts/check-vendor.mjs: the copy in node_modules/.cache/oasb-vendor/
+// when it has the pinned integrity, and otherwise one packed from the npm
+// registry. The report then runs on copies of
 // VENDOR.json and bin/oasb-1-checklist.json in a temporary directory. The
 // other tests use no network.
 
@@ -26,7 +29,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHECKLIST_USAGE, loadChecklist } from '../bin/checklist.mjs';
-import { VENDOR, pack, readVendor } from './check-vendor.mjs';
+import { VENDOR, pinnedTarball, readVendor } from './check-vendor.mjs';
 import { COMPARED, CONTROLS, USAGE, checkDrift, controlDrift } from './control-drift.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'control-drift.mjs');
@@ -93,9 +96,13 @@ function tempDir(prefix) {
 const pin = readVendor(read(VENDOR));
 const release = `hackmyagent ${pin.version}`;
 let packed = null;
-/** The tarball of the pinned release, packed from the npm registry on the first call. */
+/**
+ * The tarball of the pinned release, found on the first call: the copy in
+ * the repository's cache folder when it has the pinned integrity, and
+ * otherwise packed from the npm registry.
+ */
 function tarball() {
-  packed ??= pack(pin.version, tempDir('oasb-drift-pack-'));
+  packed ??= pinnedTarball(repo, tempDir('oasb-drift-pack-'));
   return packed;
 }
 

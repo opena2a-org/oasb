@@ -17,7 +17,9 @@
 // version and tarball integrity. The report:
 //   1. packs that release from the npm registry with
 //      `npm pack hackmyagent@<version>` (or reads the tarball --tarball
-//      names), and refuses a tarball that is not the pinned release;
+//      names, or the verified copy in node_modules/.cache/oasb-vendor/,
+//      as pinnedTarball() of scripts/check-vendor.mjs does), and refuses a
+//      tarball that is not the pinned release;
 //   2. reads the catalogue module as data, without running any of it
 //      (loadCatalogue() of scripts/check-vendor.mjs);
 //   3. compares the catalogue with the benchmark's file: the standard, its
@@ -39,7 +41,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { CATALOGUE, loadCatalogue, member, openRelease, pack, stepsOf } from './check-vendor.mjs';
+import { CATALOGUE, loadCatalogue, member, openRelease, pinnedTarball, stepsOf } from './check-vendor.mjs';
 import { isMain } from './is-main.mjs';
 
 /** The benchmark's list of the OASB-1 controls. */
@@ -139,7 +141,7 @@ export function main(args) {
   const root = resolve(paths[0] ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
   const dir = mkdtempSync(join(tmpdir(), 'oasb-drift-'));
   try {
-    const { tool, controls, drift } = checkDrift(root, (version) => tarball ?? pack(version, dir));
+    const { tool, controls, drift } = checkDrift(root, () => tarball ?? pinnedTarball(root, dir));
     if (drift.length === 0) {
       console.log(`No drift: the OASB-1 controls of ${tool} are the ${controls} controls of ${CONTROLS}`);
       return 0;
