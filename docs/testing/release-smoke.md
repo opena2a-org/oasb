@@ -187,6 +187,14 @@ README's test counts do not include them.
   vitest. Another runs the check on the README in the package `npm pack`
   writes, so each relative link the check reads there must resolve to a
   file in the package.
+- `scripts/check-readme-time.test.mjs`: the processor time of the same check
+  on large pages. Each test but two runs the check on a page of one size and
+  of twice that size, and passes when the second takes under 2.5 times the
+  time of the first; otherwise it runs both twice more and fails unless the
+  least time of the second is under 3 times the least of the first. Of the
+  other two, one holds the time on one long line to under 50 times that on a
+  bare README, and one holds that rule to fail a program whose time grows
+  with the square of its page and to pass one whose time grows with it.
 - `scripts/check-in-thread.test.mjs`: the helper that runs a check in a
   thread of the test's own process (`scripts/check-in-thread.mjs`), as the
   tests of the README check do. A check gives back its exit status and what
