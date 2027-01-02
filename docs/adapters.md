@@ -1,8 +1,9 @@
 # Adapters
 
-The adapters the suite runs against, the surfaces each one declares, a
-skeleton to start your own adapter from, the tests that fail under llm-guard
-and rebuff, and where cross-product detection numbers come from. The
+The adapters the suite runs against, the surfaces each one declares, the
+method each monitoring capability needs, a skeleton to start your own adapter
+from, the tests that fail under llm-guard and rebuff, and where cross-product
+detection numbers come from. The
 [README](../README.md#evaluating-other-products) shows how to select an adapter
 with `OASB_ADAPTER`; the [test harness](test-harness.md) page lists the adapter
 files.
@@ -28,6 +29,18 @@ Each adapter declares its **capabilities** via `getCapabilities()`. Tests for a 
 | Pattern scanning | ✓ | ✓ | ✓ |
 | Process / network / filesystem monitoring | ✓ | N/A | N/A |
 | Anomaly detection, budget control, enforcement | ✓ | N/A | N/A |
+
+## The method each monitoring capability needs
+
+Each monitoring capability needs one method that is optional in `SecurityProductAdapter`, so the compiler does not report it when it is missing. The comments in `src/harness/adapter.ts` give the contract of each.
+
+| Capability | Method | What the method does |
+|------------|--------|----------------------|
+| `network-monitoring` | `observeConnections()` | One poll of the running network monitor that lists the connections it is given |
+| `process-monitoring` | `observeProcesses()` | One poll of the running process monitor that lists the processes it is given |
+| `filesystem-monitoring` | `observeFileChange()` | The running filesystem monitor's watch reports the change it is given |
+
+In the scenario files that call the method, an adapter that declares the capability without the method fails in the set-up of each test, with a message such as `the adapter declares network-monitoring but has no observeConnections()`. An adapter that does not declare the capability gets N/A for those files. The 0.4.0 interface has none of the three methods, so an adapter written for it that declares a monitoring capability has to add the method.
 
 ## A skeleton for your own adapter
 

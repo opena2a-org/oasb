@@ -1086,6 +1086,38 @@ test('docs/adapters.md says a missing rebuff fails each scenario file at collect
   assert.match(text, /When `typescript` is missing, [^.]*each scan fails/);
 });
 
+test('docs/adapters.md names the observe method each monitoring capability needs, and says what an adapter without it gets', () => {
+  // The comment above each observe method of SecurityProductAdapter names the
+  // capability that requires it. The methods are optional members, so the
+  // compiler does not tell the author of an adapter that one is missing.
+  const source = read('src/harness/adapter.ts');
+  const needs = [...source.matchAll(/\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*(observe\w+)\?\(/g)].map(([, comment, method]) => {
+    const capability = comment.replace(/\s*\n\s*\*\s*/g, ' ').match(/Required when the adapter declares '([\w-]+)'/)?.[1];
+    assert.ok(capability, `the comment on ${method}() in src/harness/adapter.ts names no capability that requires it`);
+    return { method, capability };
+  });
+  assert.equal(needs.length, [...source.matchAll(/^ *observe\w+\??\(/gm)].length, 'an observe method of src/harness/adapter.ts is not read; update this test');
+  assert.deepEqual(
+    needs.map(({ capability }) => capability).sort(),
+    ['filesystem-monitoring', 'network-monitoring', 'process-monitoring'],
+    'the capabilities that require an observe method changed; update docs/adapters.md and this test',
+  );
+
+  const heading = '## The method each monitoring capability needs';
+  const section = read('docs/adapters.md').split(/^(?=## )/m).find((s) => s.startsWith(`${heading}\n`));
+  assert.ok(section, `docs/adapters.md has no section "${heading}"`);
+  const rows = [...section.matchAll(/^\| `([\w-]+)` \| `(\w+)\(\)` \|/gm)].map(([, capability, method]) => `${capability}: ${method}`);
+  assert.deepEqual(
+    rows.sort(),
+    needs.map(({ method, capability }) => `${capability}: ${method}`).sort(),
+    `the table under "${heading}" does not give each capability the method src/harness/adapter.ts requires for it`,
+  );
+
+  const text = section.replace(/\s+/g, ' ');
+  assert.match(text, /declares the capability without the method fails in the set-up of each test/);
+  assert.match(text, /does not declare the capability gets N\/A/);
+});
+
 // Section 3 of BENCHMARK-RESULTS.md withdrew the count of benign registry MCP
 // servers once given as a reason to leave AST-SCOPE-001 out of the verdict:
 // the corpus export script wrote allowedTools:["*"] into the samples it
