@@ -1757,7 +1757,7 @@ table row or a scenario file's header; or other, which says what it changes.
   (`du -sh` and `du -sm` of `node_modules`, macOS arm64, npm 11.20.0,
   2026-10-17). The README in the package linked 13 files the package did
   not hold. The README links the recording by its address in the
-  repository. A test in `scripts/check-readme.test.mjs` packs the package
+  repository. A test in `scripts/check-readme-2.test.mjs` packs the package
   with `npm pack` and runs `scripts/check-readme.mjs` on the README in it,
   so a relative link the check reads there, on the README or on a page that
   took its text, must resolve to a file in the package.
@@ -2528,7 +2528,7 @@ table row or a scenario file's header; or other, which says what it changes.
   line 20: the "Category" row has no test count`, and now exits 0; with
   `<div>`, `| Fake row | 99 |` and `</div>` in place of the last three of
   those lines, it also exited 1 and now exits 0.
-  `scripts/check-readme.test.mjs` also puts `~~~` fences, or `<!--` and
+  `scripts/check-readme-2.test.mjs` also puts `~~~` fences, or `<!--` and
   `-->`, around the line, and puts each of the four blocks, after a blank
   line, below the table's last row, where the line was read as a row
   whose Source names no directory; on the README and on a page that took
@@ -2585,7 +2585,7 @@ table row or a scenario file's header; or other, which says what it changes.
   table was not found`, as the section started at the commented-out line
   and ended at the real heading, so the page's table was not checked. It
   now exits 0, and with a wrong count in the page's table it exits 1 with
-  that row's line. `scripts/check-readme.test.mjs` also puts that
+  that row's line. `scripts/check-readme-2.test.mjs` also puts that
   `## What Gets Tested` line and a table in a block that `<div>` opens,
   which exited 1 the same way, and in a fenced code block, which the check
   already skipped, on the README and on a page that took its text.

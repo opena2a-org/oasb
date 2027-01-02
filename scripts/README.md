@@ -36,8 +36,9 @@ with `npx tsx`, through the `tsx` devDependency.
   read the suite.
 - Writes: nothing.
 - Run by: `release-smoke.sh` (`npm run smoke`), with `--no-counts`.
-  `check-readme.test.mjs` in the test suite runs it on fixtures and, with
-  `--no-counts`, on the repository's own README.
+  `check-readme.test.mjs`, `check-readme-2.test.mjs` and
+  `check-readme-time.test.mjs` in the test suite run it on fixtures, and the
+  first also runs it, with `--no-counts`, on the repository's own README.
 
 ### `check-test-counts.mjs`
 
@@ -262,7 +263,7 @@ with `npx tsx`, through the `tsx` devDependency.
   release; `docs/testing/release-smoke.md` documents it.
 - Reads: the repository's HEAD, through `git clone`, and the npm registry.
 - Writes: only in the temporary directory, which it removes on exit.
-- Run by: a person by hand. No workflow runs it. `check-readme.test.mjs`,
+- Run by: a person by hand. No workflow runs it. `check-readme-2.test.mjs`,
   `check-test-counts.test.mjs` and `check-documented-commands.test.mjs` read
   the file.
 
@@ -661,11 +662,24 @@ written for, beyond those headers.
   waits. A check whose thread cannot start, throws before its handlers are
   set or ends without a result fails the caller at once, with the error; a
   check that keeps running is waited for two minutes.
-- How it is run: it has no command. `check-readme.test.mjs` imports it, to
-  run the check some 1,700 times in one process.
+- How it is run: it has no command. `check-readme-fixtures.mjs` imports it, so
+  that the tests of `check-readme.mjs`, which run the check some 1,700 times,
+  run it in the process of their test file.
 - Reads and writes: nothing of its own.
-- Run by: the test files that import it. `check-in-thread.test.mjs` tests it
-  with planted checks.
+- Run by: the files that import it. `check-in-thread.test.mjs` tests it with
+  planted checks.
+
+### `check-readme-fixtures.mjs`
+
+- What it does: holds what more than one test file of `check-readme.mjs`
+  needs: `check()` and `checkCounts()`, which write a README and the files
+  beside it to a temporary directory and run the check on it, and the pages,
+  the suite and the test report the tests give them.
+- How it is run: it has no command. `check-readme.test.mjs`,
+  `check-readme-2.test.mjs` and `check-readme-time.test.mjs` import it.
+- Reads: nothing of its own.
+- Writes: only in the temporary directories, which it removes.
+- Run by: the test files that import it.
 
 ## Tests and fixtures
 

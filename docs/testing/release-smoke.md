@@ -182,11 +182,24 @@ them after `npm ci` (step 1) and `npm test` runs them before the suite; the
 README's test counts do not include them.
 
 - `scripts/check-readme.test.mjs`: the README layout, link, test-count and
-  capture check (`scripts/check-readme.mjs`). One of its tests runs
-  `npm run check:readme` on this README, which collects the suite with
-  vitest. Another runs the check on the README in the package `npm pack`
-  writes, so each relative link the check reads there must resolve to a
-  file in the package.
+  capture check (`scripts/check-readme.mjs`), the first part of its tests:
+  the counts, the captures, the commands, and the links, their targets and
+  the links inside images. One of them runs `npm run check:readme` on this
+  README, which collects the suite with vitest.
+- `scripts/check-readme-2.test.mjs`: the second part of those tests: the raw
+  HTML that is left open, the blocks a link or a note stands in, the dated
+  pages and the pages that took README text. One of them runs the check on
+  the README in the package `npm pack` writes, so each relative link the
+  check reads there must resolve to a file in the package. Others hold
+  `npm run test:scripts` and this list to the test files in `scripts/`.
+- `scripts/check-readme-time.test.mjs`: the processor time of the same check
+  on large pages. Each test but two runs the check on a page of one size and
+  of twice that size, and passes when the second takes under 2.5 times the
+  time of the first; otherwise it runs both twice more and fails unless the
+  least time of the second is under 3 times the least of the first. Of the
+  other two, one holds the time on one long line to under 50 times that on a
+  bare README, and one holds that rule to fail a program whose time grows
+  with the square of its page and to pass one whose time grows with it.
 - `scripts/check-in-thread.test.mjs`: the helper that runs a check in a
   thread of the test's own process (`scripts/check-in-thread.mjs`), as the
   tests of the README check do. A check gives back its exit status and what
