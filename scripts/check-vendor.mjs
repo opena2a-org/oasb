@@ -8,7 +8,9 @@
 // (scripts/benchmark-references.test.mjs). This check:
 //   1. packs that release from the npm registry with
 //      `npm pack hackmyagent@<version>` (or reads the tarball --tarball
-//      names), and refuses a tarball whose sha512 is not the integrity
+//      names, or the copy scripts/fetch-vendor.mjs left in
+//      node_modules/.cache/oasb-vendor/ when that copy has the pinned
+//      integrity), and refuses a tarball whose sha512 is not the integrity
 //      VENDOR.json pins, or whose package.json names another package or
 //      version;
 //   2. reads, as data and without running any of it, the ids the release
@@ -61,6 +63,13 @@ export const PAYLOADS = 'package/dist/attack/payloads/';
 export const PAYLOAD_PREFIX = 'ATK-';
 
 export const USAGE = 'usage: node scripts/check-vendor.mjs [--write] [--tarball <file>] [path/to/repo]';
+/**
+ * The folder, relative to the repository root, that holds a copy of the
+ * pinned tarball, which scripts/fetch-vendor.mjs writes. It is under
+ * node_modules/, which git ignores and a setup step may fill before a run
+ * that has no network.
+ */
+export const CACHE = 'node_modules/.cache/oasb-vendor';
 
 // An exact npm version, such as 0.33.2 or 1.0.0-rc.1: no range, tag, URL or
 // git reference. A version that holds a 40-character hex run, a commit ID,
@@ -112,6 +121,26 @@ export function verifyIntegrity(bytes, integrity) {
   if (actual !== integrity) {
     throw new Error(`the tarball's integrity is ${actual}, not ${integrity}, the integrity ${VENDOR} pins`);
   }
+}
+
+/**
+ * The tarball of the release VENDOR.json of the repository at `root` pins.
+ * When the cached copy, hackmyagent-<version>.tgz in the folder CACHE of
+ * that repository, can be read and its sha512 is the pinned integrity, that
+ * file, and no npm is started. In every other case (no copy, one that cannot
+ * be read, one of another integrity) the release is packed from the npm
+ * registry into the directory `dir`, as pack() does: a copy of another
+ * integrity is not used, and is left where it is.
+ */
+export function pinnedTarball(root, dir) {
+  const pin = readVendor(readFileSync(join(root, VENDOR), 'utf8'));
+  const cached = join(root, CACHE, `hackmyagent-${pin.version}.tgz`);
+  try {
+    verifyIntegrity(readFileSync(cached), pin.integrity);
+  } catch {
+    return pack(pin.version, dir);
+  }
+  return cached;
 }
 
 /** The file `name` of the gzipped tarball at `path`, as text. */
@@ -490,7 +519,7 @@ export function main(args) {
   const root = resolve(paths[0] ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
   const dir = mkdtempSync(join(tmpdir(), 'oasb-vendor-'));
   try {
-    const { problems, release, ids } = checkVendor(root, (version) => tarball ?? pack(version, dir), { write });
+    const { problems, release, ids } = checkVendor(root, () => tarball ?? pinnedTarball(root, dir), { write });
     const counted = `${ids.checks.length} checks, ${ids.families.length} families, ${ids.payloads.length} payloads`;
     if (write) console.log(`Wrote ${IDS}: the check ids, families and payload ids of ${release}, ${counted}`);
     if (problems.length > 0) {

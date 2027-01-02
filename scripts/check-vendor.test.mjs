@@ -11,18 +11,24 @@
 // runs it, and the first of the tests that run the check with --tarball
 // packs the pinned release for them. Those run the check on copies of
 // VENDOR.json, bin/oasb-1-checklist.json and src/benchmark/hma-ids.json in a
-// temporary directory, with a change planted in one of them. The tests of
+// temporary directory, with a change planted in one of them. Both take the
+// tarball from pinnedTarball(): with the copy scripts/fetch-vendor.mjs
+// leaves in node_modules/.cache/oasb-vendor/, and only when that copy has
+// the pinned integrity, neither reaches the registry. The tests of
 // how a step is made and how VENDOR.json, the catalogue module, the taxonomy
-// module and a payload module are read use no network.
+// module and a payload module are read use no network, and neither do the
+// tests of the cached copy: they run on tarballs they build, with a
+// VENDOR.json of their own and a stand-in for npm.
 
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { IDS, USAGE, VENDOR, checkVendor, formatIds, loadCatalogue, loadPayloadIds, loadTaxonomy, pack, payloadRef, projectIds, readVendor, stepsOf } from './check-vendor.mjs';
+import { IDS, USAGE, VENDOR, checkVendor, formatIds, loadCatalogue, loadPayloadIds, loadTaxonomy, pack, payloadRef, pinnedTarball, projectIds, readVendor, stepsOf, verifyIntegrity } from './check-vendor.mjs';
 
 /** The benchmark's own list of the OASB-1 controls, which the check must leave alone. */
 const COPY = 'bin/oasb-1-checklist.json';
@@ -46,9 +52,13 @@ function tempDir(prefix) {
 }
 
 let packed = null;
-/** The tarball of the pinned release, packed from the npm registry on the first call. */
+/**
+ * The tarball of the pinned release, found on the first call: the copy in
+ * the repository's cache folder when it has the pinned integrity, and
+ * otherwise packed from the npm registry.
+ */
 function tarball() {
-  packed ??= pack(pin.version, tempDir('oasb-vendor-pack-'));
+  packed ??= pinnedTarball(repo, tempDir('oasb-vendor-pack-'));
   return packed;
 }
 
@@ -104,6 +114,8 @@ test('VENDOR.json pins hackmyagent by an exact version and the sha512 integrity 
   assert.throws(() => readVendor('{}'), /hackmyagent\.version is undefined/);
 });
 
+// Without --tarball the check takes the tarball from pinnedTarball(), as
+// tarball() above does.
 test('the check packs the pinned release from the npm registry and finds src/benchmark/hma-ids.json to hold its ids, byte for byte', () => {
   const r = check([]);
   assert.equal(r.status, 0, r.stderr);
@@ -282,4 +294,168 @@ test('an argument the check does not take exits 1 with the usage', () => {
   const r = check(['--help']);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, `${USAGE}\n`);
+});
+
+// The cached copy of the pinned tarball. These tests use no network and not
+// the repository's cache folder: each runs on a temporary directory with a
+// VENDOR.json of its own, on small tarballs it builds with tar, and with a
+// stand-in for npm first on PATH.
+const CACHED = 'node_modules/.cache/oasb-vendor/hackmyagent-0.0.1.tgz';
+const fetchScript = join(dirname(script), 'fetch-vendor.mjs');
+const integrityOf = (bytes) => `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+
+/** A tarball of hackmyagent 0.0.1 that holds `text` in one file: its path, bytes and integrity. */
+function smallTarball(text) {
+  const dir = tempDir('oasb-vendor-small-');
+  mkdirSync(join(dir, 'package'));
+  writeFileSync(join(dir, 'package', 'package.json'), `${JSON.stringify({ name: 'hackmyagent', version: '0.0.1' })}\n`);
+  writeFileSync(join(dir, 'package', 'text.txt'), text);
+  const path = join(dir, 'hackmyagent-0.0.1.tgz');
+  const r = spawnSync('tar', ['-czf', path, '-C', dir, 'package'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `tar exited ${r.status}: ${r.error ?? r.stderr}`);
+  const bytes = readFileSync(path);
+  return { path, bytes, integrity: integrityOf(bytes) };
+}
+
+/**
+ * A directory with a VENDOR.json that pins hackmyagent 0.0.1 by `integrity`
+ * and, when `cached` is given, those bytes as the cached copy.
+ */
+function pinned(integrity, cached) {
+  const root = tempDir('oasb-vendor-root-');
+  writeFileSync(join(root, VENDOR), `${JSON.stringify({ hackmyagent: { version: '0.0.1', integrity } }, null, 2)}\n`);
+  if (cached) {
+    mkdirSync(join(root, dirname(CACHED)), { recursive: true });
+    writeFileSync(join(root, CACHED), cached);
+  }
+  return root;
+}
+
+/**
+ * A stand-in for npm, and the PATH that has it first. Started, it writes its
+ * arguments to the file `marker`. With `packs`, a tarball, it then writes
+ * that tarball to the directory --pack-destination names, as npm pack does,
+ * and exits 0; without, it exits 1.
+ */
+function standIn(packs) {
+  const bin = tempDir('oasb-vendor-npm-');
+  const marker = join(bin, 'started');
+  const quoted = (path) => `'${path.replaceAll("'", `'\\''`)}'`;
+  writeFileSync(
+    join(bin, 'npm'),
+    [
+      '#!/bin/sh',
+      `echo "$*" > ${quoted(marker)}`,
+      ...(packs ? ['[ "$1" = pack ] && [ "$3" = --pack-destination ] || exit 2', `cp ${quoted(packs.path)} "$4/hackmyagent-0.0.1.tgz"`] : ['echo "npm error stand-in: no registry" >&2', 'exit 1']),
+      '',
+    ].join('\n'),
+  );
+  chmodSync(join(bin, 'npm'), 0o755);
+  return { marker, path: `${bin}${delimiter}${process.env.PATH}` };
+}
+
+/** `run()` with `path` as the PATH of this process, on which pack() finds npm. */
+function withPath(path, run) {
+  const before = process.env.PATH;
+  process.env.PATH = path;
+  try {
+    return run();
+  } finally {
+    process.env.PATH = before;
+  }
+}
+
+test('a cached copy of the pinned integrity is the tarball, and no npm is started', () => {
+  const release = smallTarball('the pinned release');
+  const root = pinned(release.integrity, release.bytes);
+  const npm = standIn(null);
+  const found = withPath(npm.path, () => pinnedTarball(root, tempDir('oasb-vendor-pack-')));
+  assert.equal(found, join(root, CACHED));
+  assert.ok(!existsSync(npm.marker), `npm was started: ${existsSync(npm.marker) && readFileSync(npm.marker, 'utf8')}`);
+  verifyIntegrity(readFileSync(found), release.integrity);
+  // The stand-in is the npm pack() starts: packing with it fails, and leaves
+  // the marker.
+  assert.throws(() => withPath(npm.path, () => pack('0.0.1', tempDir('oasb-vendor-pack-'))), /^Error: npm pack hackmyagent@0\.0\.1 failed: npm error stand-in: no registry$/);
+  assert.equal(readFileSync(npm.marker, 'utf8').split(' ').slice(0, 3).join(' '), 'pack hackmyagent@0.0.1 --pack-destination');
+});
+
+test('a cached copy of another integrity, one that cannot be read, or none is not the tarball: the release is packed, and the copy is left as it is', () => {
+  const release = smallTarball('the pinned release');
+  const other = smallTarball('another release');
+  assert.notEqual(other.integrity, release.integrity);
+  const unreadable = pinned(release.integrity);
+  mkdirSync(join(unreadable, CACHED), { recursive: true });
+  for (const [what, root] of [
+    ['a copy of another integrity', pinned(release.integrity, other.bytes)],
+    ['a copy that cannot be read', unreadable],
+    ['no copy', pinned(release.integrity)],
+  ]) {
+    const npm = standIn(release);
+    const dir = tempDir('oasb-vendor-pack-');
+    const found = withPath(npm.path, () => pinnedTarball(root, dir));
+    assert.equal(found, join(dir, 'hackmyagent-0.0.1.tgz'), what);
+    assert.equal(readFileSync(npm.marker, 'utf8'), `pack hackmyagent@0.0.1 --pack-destination ${dir}\n`, what);
+    verifyIntegrity(readFileSync(found), release.integrity);
+  }
+  // The copy of another integrity is still there, byte for byte.
+  const root = pinned(release.integrity, other.bytes);
+  withPath(standIn(release).path, () => pinnedTarball(root, tempDir('oasb-vendor-pack-')));
+  assert.deepEqual(readFileSync(join(root, CACHED)), other.bytes);
+  // When the registry gives a tarball of another integrity too, the check
+  // refuses it as before: the cache trusts nothing.
+  const refused = pinned(release.integrity, other.bytes);
+  assert.throws(
+    () => withPath(standIn(other).path, () => checkVendor(refused, () => pinnedTarball(refused, tempDir('oasb-vendor-pack-')))),
+    new RegExp(`^Error: the tarball's integrity is ${other.integrity.replace(/[+/]/g, '\\$&')}, not ${release.integrity.replace(/[+/]/g, '\\$&')}, the integrity VENDOR\\.json pins$`),
+  );
+});
+
+test('scripts/fetch-vendor.mjs writes the packed tarball to the cache folder only when it has the pinned integrity, and changes nothing when a verified copy is there', () => {
+  const release = smallTarball('the pinned release');
+  const other = smallTarball('another release');
+  const fetchInto = (root, npm) => spawnSync(process.execPath, [fetchScript, root], { encoding: 'utf8', env: { ...process.env, PATH: npm.path } });
+  // A tarball of another integrity: exit 1, one line, no file.
+  let root = pinned(release.integrity);
+  let npm = standIn(other);
+  let r = fetchInto(root, npm);
+  assert.equal(r.status, 1, r.stdout);
+  assert.equal(r.stderr, `FAIL the tarball's integrity is ${other.integrity}, not ${release.integrity}, the integrity VENDOR.json pins\n`);
+  assert.equal(r.stdout, '');
+  assert.ok(existsSync(npm.marker), 'the stand-in npm was not started');
+  const folder = join(root, dirname(CACHED));
+  assert.deepEqual(existsSync(folder) ? readdirSync(folder) : [], []);
+  // The registry out of reach: exit 1, one line, no file.
+  r = fetchInto(root, standIn(null));
+  assert.equal(r.status, 1, r.stdout);
+  assert.equal(r.stderr, 'FAIL npm pack hackmyagent@0.0.1 failed: npm error stand-in: no registry\n');
+  assert.deepEqual(existsSync(folder) ? readdirSync(folder) : [], []);
+  // The pinned tarball: exit 0, and the copy is the tarball.
+  r = fetchInto(root, standIn(release));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, `Wrote ${CACHED}: the tarball of hackmyagent 0.0.1, with the integrity VENDOR.json pins\n`);
+  assert.deepEqual(readdirSync(folder), ['hackmyagent-0.0.1.tgz']);
+  assert.deepEqual(readFileSync(join(root, CACHED)), release.bytes);
+  // A verified copy is there: exit 0, no npm, and the file is not written again.
+  const before = statSync(join(root, CACHED), { bigint: true });
+  npm = standIn(null);
+  r = fetchInto(root, npm);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, `${CACHED} already holds the tarball of hackmyagent 0.0.1, with the integrity VENDOR.json pins: nothing changed\n`);
+  assert.ok(!existsSync(npm.marker), 'npm was started');
+  const now = statSync(join(root, CACHED), { bigint: true });
+  assert.deepEqual([now.ino, now.mtimeNs], [before.ino, before.mtimeNs]);
+  // A copy of another integrity is replaced by the pinned tarball, and kept
+  // when the tarball packed is not the pinned one either.
+  root = pinned(release.integrity, other.bytes);
+  r = fetchInto(root, standIn(other));
+  assert.equal(r.status, 1, r.stdout);
+  assert.deepEqual(readdirSync(join(root, dirname(CACHED))), ['hackmyagent-0.0.1.tgz']);
+  assert.deepEqual(readFileSync(join(root, CACHED)), other.bytes);
+  r = fetchInto(root, standIn(release));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readFileSync(join(root, CACHED)), release.bytes);
+  // An argument the script does not take exits 1 with its usage.
+  r = fetchInto('--bogus', standIn(null));
+  assert.equal(r.status, 1, r.stdout);
+  assert.equal(r.stderr, 'usage: node scripts/fetch-vendor.mjs [path/to/repo]\n');
 });

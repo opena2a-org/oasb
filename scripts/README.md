@@ -175,6 +175,28 @@ with `npx tsx`, through the `tsx` devDependency.
   `VENDOR.json`. `benchmark-references.test.mjs` holds the references of
   `src/benchmark/controls.ts` to the id file.
 
+### `fetch-vendor.mjs`
+
+- What it does: leaves a copy of the tarball of the hackmyagent release that
+  `VENDOR.json` pins in `node_modules/.cache/oasb-vendor/`, as
+  `hackmyagent-<version>.tgz`, so that a run with no network has it.
+  `check-vendor.mjs`, `control-drift.mjs` and the tests of both read that
+  copy in place of packing the release when its sha512 is the pinned
+  integrity, and pack from the npm registry when it is not.
+- How it is run: `npm run vendor:fetch`, or
+  `node scripts/fetch-vendor.mjs [path/to/repo]`. It exits 0 when the cache
+  holds the pinned tarball, and 1, with one line, when the release could not
+  be packed or the tarball packed has another integrity.
+- Reads: `VENDOR.json` and the copy in the cache folder. It packs the
+  release from the npm registry when the copy is missing or has another
+  integrity.
+- Writes: the copy, when the tarball packed has the pinned integrity.
+  Nothing when a verified copy is already there, and no file when the
+  integrity differs.
+- Run by: a person or a setup step, while the registry can be reached. No
+  workflow runs it. `check-vendor.test.mjs` runs it on a temporary directory
+  with a stand-in `npm`.
+
 ### `control-drift.mjs`
 
 - What it does: reports where a scanner's copy of the list of OASB-1 controls
