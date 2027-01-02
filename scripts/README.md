@@ -425,6 +425,19 @@ every vitest run, including `npm test`, the vitest steps of `ci.yml` and
 
 ## External skill-scanner benchmark
 
+### `pinned-tier-sensitivity.mjs`
+
+- What it does: optional read-only conditional sensitivity analysis of the
+  eligible fixtures in `2026-10-10-2a89ce5d`, with a paired stratified
+  bootstrap, exact marginal tier probabilities and hypothetical prevalence
+  adjustment. See [the research note](../docs/pinned-tier-sensitivity.md).
+- How it is run: `node scripts/pinned-tier-sensitivity.mjs`.
+- Reads: the pinned corpus and saved predictions, verifying both hashes.
+  Writes: aggregate JSON to stdout only; no scanners or external services.
+- Run by: a person by hand. `pinned-tier-sensitivity.test.mjs` is in
+  `npm run test:scripts`.
+
+
 ### `run-external-skill-benchmark.ts`
 
 - What it does: the command line of the external skill-scanner benchmark. It
