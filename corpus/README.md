@@ -26,7 +26,7 @@ sha256 of those bytes and refuses a `v2.json` that is not the committed file
 
 | File | Records | Read by | Written by |
 |---|---|---|---|
-| `v1.json` | 90 | `scripts/merge-corpus.mjs` | no script of this repository |
+| `v1.json` | 90 | `scripts/merge-corpus.mjs`, `scripts/reference-fixtures.test.mjs` | no script of this repository |
 | `batch-benign.json` | 190 | `scripts/merge-corpus.mjs`, `scripts/diag-compare-configs.mjs`, `scripts/diag-benign-fpr.mjs` | no script of this repository |
 | `batch-dataexfil.json` | 24 | `scripts/merge-corpus.mjs`, `scripts/diag-compare-configs.mjs`, `scripts/diag-fn-ledger.mjs` when named | no script of this repository |
 | `batch-exfil.json` | 24 | `scripts/merge-corpus.mjs`, `scripts/diag-compare-configs.mjs`, `scripts/diag-fn-ledger.mjs` when named | no script of this repository |
@@ -159,7 +159,7 @@ Read by:
 - `scripts/run-benchmark-v2.ts`, the development runner;
 - `scripts/score-unlabelled-benign.ts`, with a run's `corpus-predictions.jsonl`;
 - `scripts/diag-benign-checks.mjs` and `scripts/diag-wildcard-posture.mjs`;
-- the tests `scripts/doc-facts.test.mjs`, `scripts/unlabelled-benign.test.mjs`
-  and `src/benchmark/hma-real-adapter.test.ts`.
+- the tests `scripts/doc-facts.test.mjs`, `scripts/reference-fixtures.test.mjs`,
+  `scripts/unlabelled-benign.test.mjs` and `src/benchmark/hma-real-adapter.test.ts`.
 
 Written by `scripts/merge-corpus.mjs`, as above.

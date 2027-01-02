@@ -513,7 +513,7 @@ read and write.
 
 - What it does: pulls scanned packages from the OpenA2A Registry database and
   turns each package with a completed scan into a labeled sample, by the rule
-  its header states and `labelClassification()` implements.
+  its header states, which the code that builds each sample applies.
 - How it is run:
   `DATABASE_URL="postgresql://..." node scripts/export-registry-corpus.mjs --limit=10000`,
   with `--min-score=`, `--max-score=` and `--output=` as further options. It
