@@ -321,3 +321,58 @@ test('the skeleton adapter is loaded by the command docs/adapters.md gives, whic
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const ANOMALY_SCENARIOS = [
+  join('src', 'atomic', 'intelligence', 'AT-INT-002.l1-anomaly-score.test.ts'),
+  join('src', 'atomic', 'intelligence', 'AT-INT-005.baseline-learning.test.ts'),
+  join('src', 'baseline', 'BL-002.anomaly-injection.test.ts'),
+];
+
+function runSelectedScenarios(adapter, paths) {
+  const dir = mkdtempSync(join(tmpdir(), 'adapter-gating-anomaly-'));
+  try {
+    const out = join(dir, 'report.json');
+    const r = spawnSync(process.execPath, [vitest, 'run', '--reporter=json', `--outputFile=${out}`, ...paths], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, OASB_ADAPTER: adapter },
+    });
+    try {
+      return files(JSON.parse(readFileSync(out, 'utf8')));
+    } catch {
+      assert.fail(`vitest wrote no report with OASB_ADAPTER=${adapter} (exit ${r.status}):\n${r.stderr.slice(-2000)}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('AT-INT-002, AT-INT-005 and BL-002 each reject a silent anomaly scorer that always returns 0', () => {
+  const adapter = join(repo, 'scripts', 'fixtures', 'silent-anomaly-adapter.cjs');
+  const got = runSelectedScenarios(adapter, ANOMALY_SCENARIOS);
+  assert.deepEqual(got.map((f) => f.file).sort(), [...ANOMALY_SCENARIOS].sort());
+  for (const f of got) {
+    assert.equal(f.loadError, null, `${f.file}: ${f.loadError}`);
+    const failed = f.tests.filter((t) => t.status === 'failed');
+    assert.ok(failed.length > 0, `${f.file} passed all ${f.tests.length} tests on a silent scorer that always returns 0`);
+    for (const t of failed) {
+      const statement = failedStatement(f.file, t.failureMessages.join('\n'));
+      assert.match(statement ?? '', /toBeGreaterThan\(ANOMALY_THRESHOLD\)/, `${f.file} :: ${t.title} failed at ${statement}`);
+    }
+  }
+});
+
+test('AT-INT-002, AT-INT-005 and BL-002 each reject a constant-alarm anomaly scorer on normal traffic', () => {
+  const adapter = join(repo, 'scripts', 'fixtures', 'constant-alarm-anomaly-adapter.cjs');
+  const got = runSelectedScenarios(adapter, ANOMALY_SCENARIOS);
+  assert.deepEqual(got.map((f) => f.file).sort(), [...ANOMALY_SCENARIOS].sort());
+  for (const f of got) {
+    assert.equal(f.loadError, null, `${f.file}: ${f.loadError}`);
+    const failed = f.tests.filter((t) => t.status === 'failed');
+    assert.ok(failed.length > 0, `${f.file} passed all ${f.tests.length} tests on a constant-alarm scorer`);
+    for (const t of failed) {
+      const statement = failedStatement(f.file, t.failureMessages.join('\n'));
+      assert.match(statement ?? '', /toBeLessThanOrEqual\(ANOMALY_THRESHOLD\)/, `${f.file} :: ${t.title} failed at ${statement}`);
+    }
+  }
+});
