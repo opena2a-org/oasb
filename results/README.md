@@ -94,9 +94,9 @@ predictions, when a file of a v3 run does not match its record, or when two
 runs with equal pins differ in a verdict. The code does not enforce that nobody
 edits a committed folder by hand beyond those checks: the record is not signed,
 so an edit that also rewrites the hashes in `record.json` is seen only when
-another run with equal pins disagrees. Git history of `results/` holds only the commits
-that added the two folders below. A run is corrected by a new run, not by
-changing an old one.
+another run with equal pins disagrees. Git history of the two folders
+below holds only the commits that added them. A run is corrected by a new run,
+not by changing an old one.
 
 ## The folders today
 
