@@ -1,6 +1,8 @@
 // Tests for scripts/check-owasp-mapping.mjs, the OWASP Agentic mapping check,
-// and, below them, for scripts/check-mitre-atlas-mapping.mjs, the MITRE ATLAS
-// mapping check, which finds the scenario files with the same helper.
+// for scripts/check-owasp-llm-mapping.mjs, the OWASP LLM Top 10 (2025)
+// mapping check, and, below them, for scripts/check-mitre-atlas-mapping.mjs,
+// the MITRE ATLAS mapping check, which find the scenario files with the same
+// helper.
 // Run with: npm run test:scripts (node --test). Kept outside src/ so the
 // vitest totals the README claims stay a count of benchmark tests.
 
@@ -12,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as atlas from './check-mitre-atlas-mapping.mjs';
+import * as llm from './check-owasp-llm-mapping.mjs';
 import { AGENTIC, checkMapping, parseHeader, scenarioHeaders } from './check-owasp-mapping.mjs';
 import { generateReport, readScenarios } from './scenario-report.mjs';
 
@@ -434,5 +437,160 @@ test('the ATLAS check prints its usage and exits 0 for --help, and exits 1 for a
   assert.equal(help.status, 0);
   assert.match(help.stdout, /^usage: node scripts\/check-mitre-atlas-mapping\.mjs \[path\/to\/repo\]$/m);
   const bad = spawnSync(process.execPath, [atlasScript, '--nope'], { encoding: 'utf8' });
+  assert.equal(bad.status, 1);
+});
+
+// scripts/check-owasp-llm-mapping.mjs, the OWASP LLM Top 10 (2025) mapping check.
+
+const llmScript = join(dirname(script), 'check-owasp-llm-mapping.mjs');
+
+const LLM_FILES = {
+  'src/atomic/process/AT-PROC-001.spawn.test.ts': '// OWASP: LLM06 (Excessive Agency)',
+  'src/e2e/E2E-001.live.test.ts': '// OWASP: LLM02 (Sensitive Information Disclosure), LLM06 (Excessive Agency)',
+  'src/baseline/BL-001.profile.test.ts': '// OWASP Agentic: ASI10 (Rogue Agents)',
+};
+
+const LLM_GAPS = ['LLM01', 'LLM03', 'LLM04', 'LLM05', 'LLM07', 'LLM08', 'LLM09', 'LLM10']
+  .map((id) => `| ${id} | ${llm.LLM[id]} | No scenario |`)
+  .join('\n');
+
+const LLM_PAGE = `# OWASP Test Mapping
+
+## OWASP Top 10 for Agentic Applications (2026)
+
+| ASI10 | Rogue Agents | 1 |
+
+## OWASP Top 10 for LLM Applications (2025)
+
+### LLM02 - Sensitive Information Disclosure
+
+| Test ID | Scenario | Monitor |
+|---------|----------|---------|
+| E2E-001 | Live filesystem monitor | Filesystem |
+
+### LLM06 - Excessive Agency
+
+| Test ID | Scenario | Monitor |
+|---------|----------|---------|
+| AT-PROC-001 | Spawn | Process |
+| E2E-001 | Live filesystem monitor | Filesystem |
+
+### LLM coverage summary
+
+| OWASP ID | Category | Tests | Coverage Level |
+|----------|----------|-------|----------------|
+| LLM02 | Sensitive Information Disclosure | 1 | Strong |
+| LLM06 | Excessive Agency | 2 | Strong |
+
+## Gaps and Future Coverage
+
+### LLM Applications (2025)
+
+| OWASP ID | Category | Gap |
+|----------|----------|-----|
+${LLM_GAPS}
+`;
+
+function llmFailures(files = LLM_FILES, page = LLM_PAGE) {
+  const dir = fixture(files, page);
+  try {
+    return llm.checkMapping(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('every OWASP LLM header in this repository uses published titles and docs/owasp-agentic-mapping.md agrees', () => {
+  assert.deepEqual(llm.checkMapping(repo), []);
+  const r = spawnSync(process.execPath, [llmScript, repo], { encoding: 'utf8' });
+  assert.equal(r.stderr, '');
+  assert.equal(r.status, 0);
+});
+
+test('a consistent OWASP LLM fixture passes, including scenarios without an // OWASP: line', () => {
+  assert.deepEqual(llmFailures(), []);
+});
+
+test('an OWASP LLM header with missing title, unknown ID, Agentic ID, wrong title or duplicate ID fails', () => {
+  assert.deepEqual(llm.parseHeader(' LLM06').problems, ['"LLM06" is not written as "LLMxx (<published title>)"']);
+  assert.deepEqual(llm.parseHeader(' ASI05 (Unexpected Code Execution (RCE))').problems, [
+    '"ASI05 (Unexpected Code Execution (RCE))" is not written as "LLMxx (<published title>)"',
+  ]);
+  assert.deepEqual(llm.parseHeader(' LLM11 (Hallucination)').problems, [
+    'LLM11 is not an ID of the OWASP Top 10 for LLM Applications',
+  ]);
+  assert.deepEqual(llm.parseHeader(' LLM03 (Supply Chain Vulnerabilities)').problems, [
+    'LLM03 is titled "Supply Chain", not "Supply Chain Vulnerabilities"',
+  ]);
+  assert.deepEqual(llm.parseHeader(' LLM06 (Excessive Agency), LLM06 (Excessive Agency)').problems, [
+    'LLM06 is named twice',
+  ]);
+  assert.deepEqual(llm.parseHeader(' LLM02 (Sensitive Information Disclosure), LLM06 (Excessive Agency)'), {
+    ids: ['LLM02', 'LLM06'],
+    problems: [],
+  });
+});
+
+test('a scenario file with two // OWASP: lines fails, and an // OWASP: line after the opening comment block is not read', () => {
+  const dup = {
+    ...LLM_FILES,
+    'src/atomic/process/AT-PROC-001.spawn.test.ts':
+      '// OWASP: LLM06 (Excessive Agency)\n// OWASP: LLM02 (Sensitive Information Disclosure)',
+  };
+  assert.ok(
+    llmFailures(dup).includes(
+      'src/atomic/process/AT-PROC-001.spawn.test.ts: 2 "// OWASP:" lines in its opening comment block (expected at most one)',
+    ),
+  );
+  const dir = fixture(LLM_FILES, LLM_PAGE);
+  try {
+    writeFileSync(
+      join(dir, 'src/baseline/BL-001.profile.test.ts'),
+      "// BL-001\n\nimport { it } from 'vitest';\n// OWASP: LLM01 (Prompt Injection)\n",
+    );
+    assert.deepEqual(llm.checkMapping(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an LLM scenario listed under the wrong ID, a wrong summary count or a gaps mismatch fails', () => {
+  const swapped = LLM_PAGE.replace('| AT-PROC-001 | Spawn | Process |', '| BL-001 | Spawn | Process |');
+  assert.deepEqual(llmFailures(LLM_FILES, swapped), [
+    'docs/owasp-agentic-mapping.md: AT-PROC-001 names LLM06 in src/atomic/process/AT-PROC-001.spawn.test.ts but is not listed under LLM06',
+    'docs/owasp-agentic-mapping.md: BL-001 is listed under LLM06, but src/baseline/BL-001.profile.test.ts does not name LLM06',
+  ]);
+
+  const badCount = LLM_PAGE.replace('| LLM06 | Excessive Agency | 2 | Strong |', '| LLM06 | Excessive Agency | 1 | Strong |');
+  assert.deepEqual(llmFailures(LLM_FILES, badCount), [
+    'docs/owasp-agentic-mapping.md: the coverage summary should state 2 scenario files for LLM06, not 1',
+  ]);
+
+  const badGaps = LLM_PAGE.replace(`| LLM09 | ${llm.LLM.LLM09} | No scenario |\n`, `| LLM06 | ${llm.LLM.LLM06} | No scenario |\n`);
+  assert.deepEqual(llmFailures(LLM_FILES, badGaps), [
+    'docs/owasp-agentic-mapping.md: LLM06 is in the gaps table, but AT-PROC-001, E2E-001 name it',
+    'docs/owasp-agentic-mapping.md: LLM09 (Misinformation) has no scenario and is not in the gaps table',
+  ]);
+});
+
+test('an empty heading for an uncited LLM ID, a missing LLM section or a missing page fails', () => {
+  const extra = LLM_PAGE.replace('### LLM coverage summary', '### LLM03 - Supply Chain\n\n### LLM coverage summary');
+  assert.deepEqual(llmFailures(LLM_FILES, extra), [
+    'docs/owasp-agentic-mapping.md: "### LLM03 - Supply Chain" has a section, but no scenario file names LLM03',
+  ]);
+  const missingSection = LLM_PAGE.replace('## OWASP Top 10 for LLM Applications (2025)', '## Other');
+  assert.ok(
+    llmFailures(LLM_FILES, missingSection).includes(
+      'docs/owasp-agentic-mapping.md: no "## OWASP Top 10 for LLM Applications" section',
+    ),
+  );
+  assert.deepEqual(llmFailures(LLM_FILES, null), ['docs/owasp-agentic-mapping.md does not exist']);
+});
+
+test('the OWASP LLM check prints its usage and exits 0 for --help, and exits 1 for an unknown flag', () => {
+  const help = spawnSync(process.execPath, [llmScript, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /^usage: node scripts\/check-owasp-llm-mapping\.mjs \[path\/to\/repo\]$/m);
+  const bad = spawnSync(process.execPath, [llmScript, '--nope'], { encoding: 'utf8' });
   assert.equal(bad.status, 1);
 });

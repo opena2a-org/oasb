@@ -69,6 +69,22 @@ with `npx tsx`, through the `tsx` devDependency.
 - Run by: the test suite. `check-owasp-mapping.test.mjs` runs it on the
   repository and on fixtures.
 
+### `check-owasp-llm-mapping.mjs`
+
+- What it does: holds the scenario files and the OWASP Top 10 for LLM
+  Applications (2025) section of `docs/owasp-agentic-mapping.md` to each
+  other. Every scenario file has at most one `// OWASP:` line naming
+  published `LLM01`–`LLM10` IDs with their published titles; the page has a
+  heading per cited ID, lists each scenario under the IDs its header names,
+  and has an LLM coverage summary and LLM gaps table that agree with the
+  files.
+- How it is run: `node scripts/check-owasp-llm-mapping.mjs [path/to/repo]`.
+- Reads: the `*.test.ts` files under `src/atomic`, `src/integration`,
+  `src/baseline` and `src/e2e`, and `docs/owasp-agentic-mapping.md`.
+- Writes: nothing.
+- Run by: the test suite. `check-owasp-mapping.test.mjs` runs it on the
+  repository and on fixtures.
+
 ### `check-mitre-atlas-mapping.mjs`
 
 - What it does: holds `docs/mitre-atlas-mapping.md` to the scenario files.
@@ -130,8 +146,9 @@ with `npx tsx`, through the `tsx` devDependency.
   `STATEMENTS` is updated here.
 - How it is run: it has no command. `check-readme.mjs`,
   `check-test-counts.mjs`, `check-owasp-mapping.mjs`,
-  `check-mitre-atlas-mapping.mjs`, `check-documented-commands.mjs`,
-  `scenario-report.mjs` and `scenario-floor.ts` import it.
+  `check-owasp-llm-mapping.mjs`, `check-mitre-atlas-mapping.mjs`,
+  `check-documented-commands.mjs`, `scenario-report.mjs` and
+  `scenario-floor.ts` import it.
 - Reads and writes: nothing of its own.
 - Run by: the scripts that import it. `check-readme.test.mjs`,
   `check-test-counts.test.mjs` and `oasb-bin.test.mjs` import it.
@@ -622,9 +639,9 @@ written for, beyond those headers.
   another file imports it.
 - How it is run: it has no command. `bait-edition.mjs`,
   `check-documented-commands.mjs`, `check-maturity-page.mjs`,
-  `check-mitre-atlas-mapping.mjs`, `check-owasp-mapping.mjs`,
-  `check-test-counts.mjs`, `check-vendor.mjs`, `checklist-page.mjs` and
-  `control-drift.mjs` import it.
+  `check-mitre-atlas-mapping.mjs`, `check-owasp-llm-mapping.mjs`,
+  `check-owasp-mapping.mjs`, `check-test-counts.mjs`, `check-vendor.mjs`,
+  `checklist-page.mjs` and `control-drift.mjs` import it.
 - Reads and writes: nothing.
 - Run by: the scripts that import it. `is-main.test.mjs` starts each of them
   in the ways the header lists.

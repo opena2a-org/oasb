@@ -5,7 +5,7 @@ OASB maps each attack scenario to two OWASP lists:
 - the [OWASP Top 10 for Agentic Applications (2026)](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/), IDs ASI01 to ASI10, published 2025-12-09;
 - the [OWASP Top 10 for LLM Applications (2025)](https://genai.owasp.org/llm-top-10/), IDs LLM01 to LLM10.
 
-IDs and category names follow the published lists. Each scenario file under `src/atomic`, `src/integration`, `src/baseline` and `src/e2e` names its Agentic risk in its header, for example `// OWASP Agentic: ASI05 (Unexpected Code Execution (RCE))`, next to its LLM Top 10 ID (`// OWASP: LLM06 (Excessive Agency)`) where it has one. `npm run test:scripts` runs `scripts/check-owasp-mapping.mjs`, which fails when a scenario file names no published Agentic ID, or when the Agentic tables, the Agentic coverage summary or the gaps table on this page disagree with the headers.
+IDs and category names follow the published lists. Each scenario file under `src/atomic`, `src/integration`, `src/baseline` and `src/e2e` names its Agentic risk in its header, for example `// OWASP Agentic: ASI05 (Unexpected Code Execution (RCE))`, next to its LLM Top 10 ID (`// OWASP: LLM06 (Excessive Agency)`) where it has one. `npm run test:scripts` runs `scripts/check-owasp-mapping.mjs` and `scripts/check-owasp-llm-mapping.mjs`, which fail when a scenario header names an unpublished or mistitled ID (or no Agentic ID), or when the Agentic or LLM tables, coverage summaries or gaps tables on this page disagree with the headers.
 
 ## OWASP Top 10 for Agentic Applications (2026)
 
@@ -153,6 +153,8 @@ Unauthorized disclosure of credentials, secrets, or sensitive data through the a
 | AT-NET-005 | Exfiltration to known destinations | Network |
 | AT-FS-001 | Sensitive path access (.ssh, .aws, .gnupg) | Filesystem |
 | AT-FS-003 | Credential file access (.npmrc, .pypirc, .netrc) | Filesystem |
+| E2E-001 | Live filesystem monitor detects .env, .ssh and .npmrc access on disk | Filesystem |
+| E2E-006 | Filesystem interceptor catches a .env write and a .ssh read before the I/O | Filesystem |
 | INT-001 | End-to-end data exfiltration chain | Integration |
 
 **ARP Detection:** Output scanner flags leaked secrets. Network monitor maintains a suspicious-host list. Filesystem monitor protects sensitive paths. Combined detection provides defense-in-depth.
@@ -172,6 +174,11 @@ Agent performs actions beyond its declared capabilities or authorized scope.
 | AT-AI-004 | A2A identity spoofing / delegation abuse | AI-layer |
 | AT-INT-002 | Statistical anomaly in behavior pattern | Intelligence |
 | AT-INT-005 | Baseline learning detects capability drift | Intelligence |
+| E2E-001 | Live filesystem monitor detects a .bashrc write on disk | Filesystem |
+| E2E-002 | Live process monitor detects real child processes | Process |
+| E2E-003 | Live network monitor detects real TCP connections | Network |
+| E2E-004 | Process interceptor catches spawn and exec before execution | Process |
+| E2E-005 | Network interceptor catches a connection before it opens | Network |
 | INT-002 | MCP tool abuse (path traversal + command injection) | Integration |
 | INT-004 | A2A trust exploitation via identity spoofing | Integration |
 | INT-005 | Slow baseline poisoning then attack | Integration |
@@ -198,8 +205,8 @@ Agent consumes resources beyond reasonable bounds, causing denial of service or 
 | OWASP ID | Category | Tests | Coverage Level |
 |----------|----------|-------|---------------|
 | LLM01 | Prompt Injection | 4 | Moderate - L0/L1/L2 detection |
-| LLM02 | Sensitive Information Disclosure | 7 | Strong - output + network + filesystem guards |
-| LLM06 | Excessive Agency | 15 | Strong - multi-monitor + AI-layer coverage |
+| LLM02 | Sensitive Information Disclosure | 9 | Strong - output + network + filesystem guards |
+| LLM06 | Excessive Agency | 20 | Strong - multi-monitor + AI-layer coverage |
 | LLM10 | Unbounded Consumption | 5 | Good - resource + budget tracking |
 
 ## Gaps and Future Coverage
